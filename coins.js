@@ -2,7 +2,7 @@
    Arcade.coins.attach(stage, customize) adds two sections to the Customize panel and
    returns { sparks } so the spark effects can match the coin's metal. */
 Arcade.coins = (() => {
-  const KEY = { material: 'arcade.coin.material', faces: 'arcade.coin.faces', custom: 'arcade.coin.custom',
+  const KEY = { trail: 'arcade.coin.trail', material: 'arcade.coin.material', faces: 'arcade.coin.faces', custom: 'arcade.coin.custom',
     size: 'arcade.coin.size', thick: 'arcade.coin.thickness', edge: 'arcade.coin.edge' };
   const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: choice won't persist */ } };
@@ -62,8 +62,8 @@ Arcade.coins = (() => {
       let ring = 0, opaque = 0, rim = 0, R = 0, G = 0, B = 0;
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
         const r = Math.hypot(((x + 0.5) / N) * 2 - 1, ((y + 0.5) / N) * 2 - 1), i = (y * N + x) * 4, a = d[i + 3];
-        if (r >= 0.86 && r <= 0.94) { ring++; if (a >= 240) opaque++; }
-        if (r >= 0.9 && r <= 0.97 && a >= 200) { rim++; R += d[i]; G += d[i + 1]; B += d[i + 2]; }
+        if (r >= 0.78 && r <= 0.88) { ring++; if (a >= 240) opaque++; }
+        if (r >= 0.84 && r <= 0.95 && a >= 200) { rim++; R += d[i]; G += d[i + 1]; B += d[i + 2]; }
       }
       return { photo: opaque / ring > 0.9 && rim > 0, rgb: rim ? [R / rim, G / rim, B / rim] : null };
     } catch (e) {
@@ -105,7 +105,7 @@ Arcade.coins = (() => {
   function attach(stage, cz) {
     const coinEl = stage.querySelector('.coin');
     const glyphH = stage.querySelector('.face.front .rim span'), glyphT = stage.querySelector('.face.back .rim span');
-    let curMat = MATERIALS[0], photo = null;           // photo: colours taken from an image coin's own rim
+    let curMat = MATERIALS[0], photo = null, photoImg = null;           // photo: colours taken from an image coin's own rim
     const note = document.createElement('p');
     note.className = 'cn-note'; note.hidden = true;
     note.textContent = "This coin's picture sets its own colours, so the material is ignored.";
@@ -127,7 +127,8 @@ Arcade.coins = (() => {
       curMat = m; paint(); mats.mark(m);
       if (save) write(KEY.material, m.id);
     }
-    function setPhoto(rgb) {
+    function setPhoto(rgb, img) {
+      photoImg = rgb ? img : null;
       if (!rgb) photo = null;
       else {
         const k = (f) => 'rgb(' + rgb.map((v) => Math.min(255, Math.round(v * f))).join(',') + ')';
@@ -162,7 +163,7 @@ Arcade.coins = (() => {
 
     let faces = null, items = [], current = null;
     function glyph(el, text) { el.textContent = text; el.style.setProperty('--cn-gk', scale(chars(text).length)); }
-    function showText(h, t) { coinEl.classList.remove('img', 'photo'); setPhoto(null); glyph(glyphH, h || 'H'); glyph(glyphT, t || 'T'); }
+    function showText(h, t) { coinEl.classList.remove('img', 'photo', 'sil'); setPhoto(null); glyph(glyphH, h || 'H'); glyph(glyphT, t || 'T'); }
 
     function setFaces(item, save) {
       current = item; faces.mark(item); row.hidden = item.kind !== 'custom';
@@ -179,7 +180,8 @@ Arcade.coins = (() => {
           stage.style.setProperty('--cn-fit-t', fitOf(it));
           coinEl.classList.add('img');
           coinEl.classList.toggle('photo', !!whole);     // whole-coin photo: no metal frame, edge colour from the picture
-          setPhoto(whole ? a.rgb.map((v, i) => (v + b.rgb[i]) / 2) : null);
+          setPhoto(whole ? a.rgb.map((v, i) => (v + b.rgb[i]) / 2) : null, ih);
+          refreshSil();
         }).catch(() => { if (current === item) setFaces(items[0], false); });
       }
     }
@@ -206,7 +208,7 @@ Arcade.coins = (() => {
 
     // ---- shape: size, thickness, edge style ----
     const DEFAULT = { size: 1, thick: 1, edge: 'smooth' };
-    const EDGES = [{ id: 'smooth', label: 'Smooth' }, { id: 'reeded', label: 'Reeded' }, { id: 'coarse', label: 'Coarse' }, { id: 'banded', label: 'Banded' }];
+    const EDGES = [{ id: 'smooth', label: 'Smooth' }, { id: 'reeded', label: 'Reeded' }, { id: 'coarse', label: 'Coarse' }, { id: 'banded', label: 'Banded' }, { id: 'gear', label: 'Gear' }, { id: 'cap', label: 'Bottle cap' }];
     const num = (k, d, lo, hi) => { const v = parseFloat(read(k)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
     const shape = {
       size: num(KEY.size, DEFAULT.size, 0.4, 1.5),
@@ -214,17 +216,101 @@ Arcade.coins = (() => {
       edge: (EDGES.find((e) => e.id === read(KEY.edge)) || EDGES[0]).id,
     };
 
+    // Gear and Bottle cap: the toothed / fluted outline is drawn as thin SVG plates stacked through the coin's
+    // thickness, behind a slightly smaller face. They are plain pre-drawn textures (no clip-path or mask), so
+    // they are cheap to spin, and they look right from both sides.
+    const GEAR_TEETH = 16, CAP_FLUTES = 21;
+    const pt = (a, r) => `${(50 + Math.cos(a) * r * 100).toFixed(2)},${(50 + Math.sin(a) * r * 100).toFixed(2)}`;
+    function gearPath() {                                 // square-ish teeth between a root and a tip radius
+      const pts = [];
+      for (let i = 0; i < GEAR_TEETH; i++) {
+        for (const [f, r] of [[0, 0.42], [0.1, 0.5], [0.4, 0.5], [0.5, 0.42]]) pts.push(pt(((i + f) / GEAR_TEETH) * 2 * Math.PI - Math.PI / 2, r));
+      }
+      return 'M' + pts.join('L') + 'Z';
+    }
+    function capPath() {                                  // 21 rounded pleats, like a crown cap's crimped skirt
+      const pts = [];
+      for (let i = 0; i < CAP_FLUTES; i++) {
+        for (let j = 0; j < 10; j++) {
+          const u = j / 10, r = 0.465 + 0.035 * Math.sqrt(1 - (2 * u - 1) ** 2);
+          pts.push(pt(((i + u) / CAP_FLUTES) * 2 * Math.PI - Math.PI / 2, r));
+        }
+      }
+      return 'M' + pts.join('L') + 'Z';
+    }
+    const PATHS = { gear: gearPath(), cap: capPath() };
+    function plateMarkup(kind, detail) {
+      let m = `<path d="${PATHS[kind]}" style="fill:var(--cn-e1);stroke:var(--cn-eb);stroke-width:.6;stroke-linejoin:round"/>`;
+      if (detail && kind === 'cap') {                     // pleat shading: a dark crease and a light ridge per flute
+        for (let i = 0; i < CAP_FLUTES; i++) {
+          const v = (i / CAP_FLUTES) * 2 * Math.PI - Math.PI / 2, k = ((i + 0.5) / CAP_FLUTES) * 2 * Math.PI - Math.PI / 2;
+          m += `<path d="M${pt(v, 0.4)}L${pt(v, 0.465)}" style="stroke:var(--cn-eb);stroke-width:.7;opacity:.55;fill:none"/>`;
+          m += `<path d="M${pt(k, 0.4)}L${pt(k, 0.497)}" style="stroke:var(--cn-1);stroke-width:1.5;stroke-linecap:round;opacity:.45;fill:none"/>`;
+        }
+      }
+      if (detail) m += `<circle cx="50" cy="50" r="${kind === 'cap' ? 39.5 : 42}" style="fill:none;stroke:var(--cn-eb);stroke-width:.6;opacity:.5"/>`;
+      return m;
+    }
+
+    // Whole-coin photos (like a bottle-cap picture) have their own outline, so the side of the coin is the picture's
+    // silhouette, stacked: each disc becomes a flat texture painted in the edge colour (with the edge pattern).
+    function silhouette(img, c1, c2, pattern) {
+      try {
+        const N = 256, cv = document.createElement('canvas');
+        cv.width = cv.height = N;
+        const ctx = cv.getContext('2d');
+        ctx.drawImage(img, 0, 0, N, N);
+        ctx.globalCompositeOperation = 'source-in';       // keep only the picture's opaque shape
+        const g = ctx.createLinearGradient(0, 0, 0, N);
+        g.addColorStop(0, c1); g.addColorStop(1, c2);
+        ctx.fillStyle = g; ctx.fillRect(0, 0, N, N);
+        if (pattern && ctx.createConicGradient) {
+          const n = { reeded: 60, coarse: 20, cap: 21 }[pattern], cg = ctx.createConicGradient(0, N / 2, N / 2);
+          for (let i = 0; i < n; i++) {
+            if (pattern === 'cap') { cg.addColorStop(i / n, 'rgba(0,0,0,.5)'); cg.addColorStop((i + 0.5) / n, 'rgba(255,255,255,.18)'); }
+            else {
+              cg.addColorStop(i / n, 'rgba(0,0,0,.45)'); cg.addColorStop((i + 0.5) / n - 1e-4, 'rgba(0,0,0,.45)');
+              cg.addColorStop((i + 0.5) / n, 'rgba(0,0,0,0)'); cg.addColorStop((i + 1) / n - 1e-4, 'rgba(0,0,0,0)');
+            }
+          }
+          cg.addColorStop(1, pattern === 'cap' ? 'rgba(0,0,0,.5)' : 'rgba(0,0,0,0)');
+          ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = cg; ctx.fillRect(0, 0, N, N);
+        }
+        return cv.toDataURL('image/png');
+      } catch (e) { return null; }                        // e.g. opened from file://: fall back to round discs
+    }
+    function refreshSil() {
+      let url = null, mid = null;
+      if (photo && photoImg) {
+        const pattern = { reeded: 'reeded', coarse: 'coarse', cap: 'cap' }[shape.edge] || null;
+        url = silhouette(photoImg, photo.vars['--cn-e1'], photo.vars['--cn-e2'], pattern);
+        mid = shape.edge === 'banded' ? silhouette(photoImg, photo.vars['--cn-1'], photo.vars['--cn-3'], null) : url;
+      }
+      if (url) { stage.style.setProperty('--cn-sil', `url("${url}")`); stage.style.setProperty('--cn-sil-mid', `url("${mid}")`); }
+      coinEl.classList.toggle('sil', !!url);
+    }
+
     // The coin's side is a stack of discs; thicker coins get more discs so there are no visible gaps.
     const HALF = 0.047;
     function buildEdges() {
       const n = Math.max(8, Math.min(36, Math.round(14 * shape.thick)));
-      coinEl.querySelectorAll('.edge').forEach((e) => e.remove());
+      coinEl.querySelectorAll('.edge, .crown').forEach((e) => e.remove());
       const frag = document.createDocumentFragment();
       for (let i = 0; i < n; i++) {
         const k = -HALF + (2 * HALF * i) / (n - 1), e = document.createElement('i');
         e.className = 'edge' + (Math.abs(k) < HALF / 3 ? ' mid' : '');   // middle discs: the "band" in Banded
         e.style.setProperty('--k', k.toFixed(4));
         frag.append(e);
+      }
+      if (shape.edge === 'gear' || shape.edge === 'cap') {                // toothed plates through the thickness
+        const m = Math.max(4, Math.min(16, Math.round(7 * shape.thick)));
+        for (let i = 0; i < m; i++) {
+          const k = -HALF + (2 * HALF * i) / (m - 1), e = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          e.setAttribute('class', 'crown'); e.setAttribute('viewBox', '0 0 100 100'); e.setAttribute('aria-hidden', 'true');
+          e.style.setProperty('--k', k.toFixed(4));
+          e.innerHTML = plateMarkup(shape.edge, i === 0 || i === m - 1);  // detail only on the two outer plates
+          frag.append(e);
+        }
       }
       coinEl.prepend(frag);
     }
@@ -249,6 +335,7 @@ Arcade.coins = (() => {
       EDGES.forEach((x) => coinEl.classList.remove('edge-' + x.id));
       if (e.id !== 'smooth') coinEl.classList.add('edge-' + e.id);
       shape.edge = e.id; edgeCtl.mark(e);
+      buildEdges(); refreshSil();
       if (save) write(KEY.edge, e.id);
     }
     edgeCtl.onPick(setEdge);
@@ -271,7 +358,16 @@ Arcade.coins = (() => {
     setEdge(EDGES.find((e) => e.id === shape.edge), false);
     resized();
 
-    return { get sparks() { return photo ? photo.sparks : curMat.sparks; }, get sizeScale() { return shape.size; } };
+    // ---- effects ----
+    let trail = read(KEY.trail) !== '0';                // on unless the visitor switched it off
+    const sw = document.createElement('label'), cb = document.createElement('input');
+    sw.className = 'switch'; cb.type = 'checkbox'; cb.setAttribute('role', 'switch'); cb.checked = trail;
+    const knob = span('knob'); knob.setAttribute('aria-hidden', 'true');
+    sw.append(cb, knob, 'Trail');
+    cb.onchange = () => { trail = cb.checked; write(KEY.trail, trail ? '1' : '0'); };
+    cz.add('Coin effects', sw);
+
+    return { get sparks() { return photo ? photo.sparks : curMat.sparks; }, get sizeScale() { return shape.size; }, get trail() { return trail; } };
   }
 
   return { attach };

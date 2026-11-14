@@ -68,6 +68,19 @@ select{background:var(--bg);color:var(--text);border-color:var(--line);padding:.
 .coin.edge-reeded .edge{background:repeating-conic-gradient(var(--cn-e1) 0 3deg,var(--cn-e2) 3deg 6deg)}
 .coin.edge-coarse .edge{background:repeating-conic-gradient(var(--cn-e1) 0 9deg,var(--cn-e2) 9deg 18deg)}
 .coin.edge-banded .edge.mid{background:linear-gradient(var(--cn-1),var(--cn-3))}
+/* gear + bottle cap: SVG plates built in coins.js */
+.crown{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;transform:translateZ(calc(var(--coin) * var(--k) * var(--cn-th)))}
+.coin.edge-gear .face{inset:9%}
+.coin.edge-cap .face{inset:11%}
+.coin.edge-gear .edge{inset:8%}
+.coin.edge-cap .edge{inset:3.5%}
+/* whole-coin photos keep their own outline: full-size face, and the side is the picture's silhouette */
+.coin.photo .crown{display:none}
+.coin.photo.edge-gear .face,.coin.photo.edge-cap .face,.coin.photo.edge-gear .edge,.coin.photo.edge-cap .edge{inset:0}
+.coin.photo.sil .edge{border:0;border-radius:0;background:var(--cn-sil) center/100% 100% no-repeat}
+.coin.photo.sil .edge.mid{background-image:var(--cn-sil-mid)}
+/* trail canvas: covers the window, sits behind the coin, ignores the mouse */
+.trail{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 .rim{width:calc(100% - var(--coin) * .15);height:calc(100% - var(--coin) * .15);border-radius:50%;border:max(2px,calc(var(--coin) * .02)) solid var(--cn-ring);display:grid;place-items:center}
 .rim span{font-size:calc(var(--coin) * .27 * var(--cn-gk));font-weight:800;line-height:1;color:var(--cn-glyph);text-shadow:var(--cn-glyph-shadow)}
 /* image coins: the picture is stamped on each face, over the metal */
@@ -140,6 +153,8 @@ select{background:var(--bg);color:var(--text);border-color:var(--line);padding:.
 .edge-thumb[data-edge=smooth]{background:linear-gradient(var(--cn-e1),var(--cn-e2))}
 .edge-thumb[data-edge=reeded]{background:repeating-linear-gradient(90deg,var(--cn-e1) 0 3px,var(--cn-e2) 3px 6px)}
 .edge-thumb[data-edge=coarse]{background:repeating-linear-gradient(90deg,var(--cn-e1) 0 7px,var(--cn-e2) 7px 14px)}
+.edge-thumb[data-edge=gear]{background:linear-gradient(var(--cn-e1),var(--cn-e2));-webkit-mask:repeating-linear-gradient(90deg,#000 0 7px,transparent 7px 11px) top/100% 40% no-repeat,linear-gradient(#000,#000) bottom/100% 60% no-repeat;mask:repeating-linear-gradient(90deg,#000 0 7px,transparent 7px 11px) top/100% 40% no-repeat,linear-gradient(#000,#000) bottom/100% 60% no-repeat}
+.edge-thumb[data-edge=cap]{background:radial-gradient(circle 6px at 50% 100%,var(--cn-e1) 97%,transparent 100%) 0 0/12px 40% repeat-x,linear-gradient(var(--cn-e1),var(--cn-e2)) 0 100%/100% 62% no-repeat;border-color:transparent}
 .edge-thumb[data-edge=banded]{background:linear-gradient(var(--cn-e1) 0 33%,var(--cn-1) 33% 66%,var(--cn-e2) 66%)}
 .cn-note{margin:.6rem 0 0;font-size:.8rem;color:var(--muted)}
 .cn-note[hidden]{display:none}
