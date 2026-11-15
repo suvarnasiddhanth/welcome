@@ -41,7 +41,7 @@ Arcade.backgrounds = (() => {
   const manifest = () => loading || (loading = new Promise((done) => {
     if (window.ARCADE_BACKGROUNDS) return done(window.ARCADE_BACKGROUNDS);
     const s = document.createElement('script');
-    s.src = 'backgrounds/manifest.js';
+    s.src = 'backgrounds/manifest.js?v=' + Date.now();   // tiny file: always fetch fresh
     s.onload = () => done(window.ARCADE_BACKGROUNDS || []);
     s.onerror = () => done([]);                      // no manifest: only the default is offered
     document.head.append(s);

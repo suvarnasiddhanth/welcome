@@ -221,8 +221,11 @@ Arcade.register({
     }
 
     // Where the coin's bottom edge sits in the window when resting; measured once per flip while idle.
-    let restBottom = 0, scroll0 = 0;
-    const measureRest = () => { restBottom = toss.getBoundingClientRect().bottom; scroll0 = window.scrollY; };
+    let restBottom = 0, restX = 0, restCY = 0, scroll0 = 0;
+    const measureRest = () => {
+      const r = toss.getBoundingClientRect();
+      restBottom = r.bottom; restX = r.left + r.width / 2; restCY = r.top + r.height / 2; scroll0 = window.scrollY;
+    };
     // Pure arithmetic: is a coin `h` px above its rest spot above the top of the window?
     const isOffscreen = (h) => h > restBottom - (window.scrollY - scroll0) - 36;
 
@@ -246,6 +249,43 @@ Arcade.register({
       if (off) { const txt = fmtHeight(m); if (txt !== lastTxt) { altNum.textContent = txt; lastTxt = txt; } }
       altRaf = done ? 0 : requestAnimationFrame(trackHeight);
     }
+
+    // Trail: a fading streak behind the coin while it flies (toggle in Customize > Effects).
+    // Positions come from the flight model, so this reads nothing from the page; it only paints a canvas.
+    const TRAIL_MS = 380;                                   // how long a streak lingers
+    let trailCv = null, trailCtx = null, trailPts = [], trailRaf = 0;
+    const trailOn = () => !!(look && look.trail);
+    function trailCanvas() {
+      if (!trailCv) { trailCv = document.createElement('canvas'); trailCv.className = 'trail'; c.prepend(trailCv); trailCtx = trailCv.getContext('2d'); }
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.round(document.documentElement.clientWidth * dpr), h = Math.round(document.documentElement.clientHeight * dpr);
+      if (trailCv.width !== w || trailCv.height !== h) { trailCv.width = w; trailCv.height = h; }
+      trailCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return trailCtx;
+    }
+    function clearTrail() { trailPts = []; if (trailCv) trailCanvas().clearRect(0, 0, trailCv.width, trailCv.height); }
+    function trailFrame(now) {
+      trailRaf = 0;
+      if (!trailOn()) { clearTrail(); return; }
+      const live = flight && !flight.escape;
+      if (live) trailPts.push({ t: now, x: restX, y: restCY - stateAt(flight, curMs()).h - (window.scrollY - scroll0) });
+      while (trailPts.length && now - trailPts[0].t > TRAIL_MS) trailPts.shift();
+
+      const ctx = trailCanvas();
+      ctx.clearRect(0, 0, trailCv.width, trailCv.height);
+      if (trailPts.length > 1) {
+        ctx.lineCap = 'round'; ctx.strokeStyle = look.sparks[0]; ctx.globalCompositeOperation = 'lighter';
+        for (let i = 1; i < trailPts.length; i++) {
+          const a = trailPts[i - 1], b = trailPts[i], f = 1 - (now - b.t) / TRAIL_MS;     // 1 = newest, 0 = about to vanish
+          if (f <= 0 || (a.y < -size * 2 && b.y < -size * 2)) continue;                  // nothing to see above the window
+          ctx.globalAlpha = f * f * 0.5; ctx.lineWidth = size * (0.15 + 0.5 * f);
+          ctx.beginPath(); ctx.moveTo(a.x, Math.max(a.y, -5000)); ctx.lineTo(b.x, Math.max(b.y, -5000)); ctx.stroke();
+        }
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      }
+      if (live || trailPts.length) trailRaf = requestAnimationFrame(trailFrame);
+    }
+    const startTrail = () => { if (trailOn() && !trailRaf) trailRaf = requestAnimationFrame(trailFrame); };
 
     // Launch the coin from `from` (a stateAt() result) up to a new apex, then drop it to the ground.
     function launch(from, count) {
@@ -286,6 +326,7 @@ Arcade.register({
       angle = next;
       coin.style.transform = `rotateX(${angle}deg)`;
       if (!altRaf) altRaf = requestAnimationFrame(trackHeight);
+      startTrail();
 
       later(() => sparkle(0, ricochets), landT);
       later(() => {
@@ -364,6 +405,6 @@ Arcade.register({
     if (cz) Arcade.backgrounds.attach(c, cz);
     if (cz && Arcade.coins) { look = Arcade.coins.attach(c, cz); fit(); }   // apply the saved size straight away
 
-    return () => { if (cz) cz.destroy(); flightTimers.forEach(clearTimeout); removeEventListener('resize', onResize); ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(altRaf); };
+    return () => { if (cz) cz.destroy(); flightTimers.forEach(clearTimeout); removeEventListener('resize', onResize); ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(altRaf); cancelAnimationFrame(trailRaf); if (trailCv) trailCv.remove(); };
   },
 });

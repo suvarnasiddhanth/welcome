@@ -25,6 +25,11 @@ jobs:
         with:
           node-version: 20
       - run: node scripts/build-backgrounds.mjs
+      - name: Stamp scripts and styles with the commit (cache busting)
+        run: |
+          V=${GITHUB_SHA::8}
+          sed -i -E "s#(src|href)=\"([^\"?:]+\.(js|css))\"#\1=\"\2?v=$V\"#g" index.html
+          grep -E "(src|href)=.*\?v=" index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

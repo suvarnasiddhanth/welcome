@@ -43,7 +43,7 @@ Arcade.coins = (() => {
   const manifest = () => loading || (loading = new Promise((done) => {
     if (window.ARCADE_COINS) return done(window.ARCADE_COINS);
     const s = document.createElement('script');
-    s.src = 'coins/manifest.js';
+    s.src = 'coins/manifest.js?v=' + Date.now();   // tiny file: always fetch fresh
     s.onload = () => done(window.ARCADE_COINS || []);
     s.onerror = () => done([]);
     document.head.append(s);
