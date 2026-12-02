@@ -2,10 +2,13 @@
   --bg:#1b1830; --surface:#27234a; --line:#3b3670; --text:#f2effc; --muted:#a9a3cf;
   --accent:#ffcf3f; --accent-ink:#2a2200; --blue:#5ad1ff;
   --font:'Bricolage Grotesque',system-ui,-apple-system,'Segoe UI',sans-serif;
+  /* headings, buttons and short labels use Chakra Petch (loaded from Google Fonts in index.html);
+     paragraphs keep the body font. To use Chakra Petch everywhere, set --font to var(--font-display). */
+  --font-display:'Chakra Petch','Bricolage Grotesque',system-ui,-apple-system,'Segoe UI',sans-serif;
 }
 *{box-sizing:border-box}
 html{color-scheme:dark}
-body{overflow-x:clip}
+body{overflow-x:clip;isolation:isolate}
 body{margin:0;background:var(--bg);color:var(--text);font:400 1.05rem/1.6 var(--font);min-height:100vh;display:flex;flex-direction:column}
 a{color:var(--blue)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
@@ -179,3 +182,15 @@ footer{padding:1rem 0;color:var(--muted);font-size:.9rem;border-top:1px solid va
 .q input{font:inherit;color:var(--text);background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:.6rem .8rem}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Chakra Petch for headings, nav, buttons and short labels (weights 400-700 are loaded, so bold is real bold) */
+.brand,.top nav a,.hero h1,h2,.tile strong,.tile .play,.btn,.cz-btn,.cn-reset,.result,.tally,.altitude,.switch,.cz-panel h3,.pip,.nav,.dots button{
+  font-family:var(--font-display)}
+.hero h1{font-size:clamp(2.4rem,8vw,5rem);line-height:1;letter-spacing:-.01em;font-weight:700}
+h2{letter-spacing:0}
+.brand{letter-spacing:.02em}
+/* blurred copy of the selected background behind the whole page (see customize.js) */
+.page-bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--bg)}
+.page-bg-layer{position:absolute;inset:-70px;background-size:cover;background-position:center;filter:blur(36px) saturate(1.1);opacity:0;transition:opacity .6s}
+.page-bg-layer.on{opacity:1}
+.page-bg::after{content:'';position:absolute;inset:0;background:rgba(27,24,48,.5)}
