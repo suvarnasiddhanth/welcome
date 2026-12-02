@@ -20,12 +20,17 @@ Arcade.customize = function (stage) {
   document.addEventListener('pointerdown', away);
   document.addEventListener('keydown', esc);
 
+  const onDestroy = [];
   return {
     add(title, node) {
       const sec = document.createElement('section'), h = document.createElement('h3');
       h.textContent = title; sec.append(h, node); panel.append(sec);
     },
-    destroy() { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); },
+    onDestroy(fn) { onDestroy.push(fn); },              // run when the game is closed (remove page-level extras)
+    destroy() {
+      document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc);
+      onDestroy.forEach((fn) => fn());
+    },
   };
 };
 
@@ -47,7 +52,30 @@ Arcade.backgrounds = (() => {
     document.head.append(s);
   }));
 
+  // A blurred copy of the chosen background fills the whole page, behind everything.
+  // Two layers cross-fade when the choice changes; "Default" fades it out.
+  function pageBackdrop() {
+    const wrap = document.createElement('div');
+    wrap.className = 'page-bg'; wrap.setAttribute('aria-hidden', 'true');
+    const layers = [0, 1].map(() => { const d = document.createElement('div'); d.className = 'page-bg-layer'; wrap.append(d); return d; });
+    document.body.prepend(wrap);
+    let cur = 0, showing = false;
+    return {
+      show(src) {
+        if (!src) { layers[cur].classList.remove('on'); showing = false; return; }
+        const next = showing ? 1 - cur : cur;
+        layers[next].style.backgroundImage = `url("${src}")`;
+        layers[next].classList.add('on');
+        if (next !== cur) layers[cur].classList.remove('on');
+        cur = next; showing = true;
+      },
+      remove() { wrap.remove(); },
+    };
+  }
+
   function attach(stage, customize) {
+    const backdrop = pageBackdrop();
+    customize.onDestroy(() => backdrop.remove());
     const group = document.createElement('div');
     group.className = 'bg-grid'; group.setAttribute('role', 'radiogroup'); group.setAttribute('aria-label', 'Background');
     customize.add('Background', group);
@@ -58,9 +86,9 @@ Arcade.backgrounds = (() => {
       current = item;
       buttons.forEach((b, i) => { const on = items[i] === item; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
       if (save) write(item.id);
-      if (!item.src) { stage.classList.remove('has-bg'); stage.style.removeProperty('--stage-bg'); return; }
+      if (!item.src) { stage.classList.remove('has-bg'); stage.style.removeProperty('--stage-bg'); backdrop.show(null); return; }
       const img = new Image();                       // preload so the old background stays until the new one is ready
-      img.onload = () => { if (current === item) { stage.style.setProperty('--stage-bg', `url("${item.src}")`); stage.classList.add('has-bg'); } };
+      img.onload = () => { if (current === item) { stage.style.setProperty('--stage-bg', `url("${item.src}")`); stage.classList.add('has-bg'); backdrop.show(item.src); } };
       img.onerror = () => { if (current === item) select(items[0], false); };
       img.src = item.src;
     }
