@@ -15,6 +15,8 @@ Arcade.register({
     const KEY_REPEAT_MS = 400;                // holding Enter/Space ricochets at most once per this many ms
     const ESC_DONE_TEXT = "I can't see the coin anymore.";   // shown once the coin reaches ORBIT_M
     let lastKeyHit = 0;
+    const SWIPE_PX = 40;                      // how far up a finger must travel (quickly) to count as a swipe
+    const SHAKE_DELTA = 30;                   // shake strength: change in acceleration (m/s²) between motion samples; lower = more sensitive
     const M_PER_COIN = 0.8;                   // metres per coin-diameter, regardless of window size
     const BOOST = 1.08;                       // each ricochet's kick is 8% stronger than the one before
     const ESCAPE_M = 10000000;                // above 10,000 km the coin never comes back
@@ -86,6 +88,7 @@ Arcade.register({
       <div class="row">
         <button class="btn" id="flip">Flip</button>
         <label class="switch"><input type="checkbox" id="rico" role="switch"><span class="knob" aria-hidden="true"></span>Ricochet</label>
+        <label class="switch" id="shakeSw" hidden><input type="checkbox" id="shake" role="switch"><span class="knob" aria-hidden="true"></span>Shake</label>
       </div>
       <p class="hint" id="hint">Turn on Ricochet to click the coin midair.</p>
       <p class="tally">Heads <b id="h">0</b> · Tails <b id="t">0</b></p>
@@ -100,21 +103,37 @@ Arcade.register({
     const later = (fn, ms) => { flightTimers.push(setTimeout(fn, ms)); };
     const clearFlight = () => { flightTimers.forEach(clearTimeout); flightTimers = []; anims.forEach((a) => a.cancel()); anims = []; };
 
+    const root = document.documentElement;
+    root.classList.add('coin-page');
+
     // Size the coin so the whole page (coin, button, footer) fits in the window.
     function fit() {
       if (busy) { pendingFit = true; return; }
       const wrap = $('.coin-wrap'), footer = document.querySelector('footer'), main = c.closest('main');
-      const top = c.getBoundingClientRect().top + window.scrollY;
-      const below = footer.offsetHeight + parseFloat(getComputedStyle(main).paddingBottom);
-      const need = top + c.offsetHeight + below;
-      const target = wrap.offsetHeight + (document.documentElement.clientHeight - need);
-      // the largest coin that fits the window (fitMax), a default of up to 180px, and the visitor's size choice
-      const fitMax = Math.floor(target / 2.47), base = Math.max(70, Math.min(180, fitMax));
-      size = Math.max(36, Math.min(Math.floor(base * (look ? look.sizeScale : 1)), Math.max(fitMax, base)));
+      const measure = (k) => {                                    // k: coin-area height as a multiple of the coin's size
+        const top = c.getBoundingClientRect().top + window.scrollY;
+        const below = footer.offsetHeight + parseFloat(getComputedStyle(main).paddingBottom);
+        const need = top + c.offsetHeight + below;
+        return { below, fitMax: Math.floor((wrap.offsetHeight + (root.clientHeight - need)) / k) };   // biggest coin that fits
+      };
+      // Roomy windows get the full layout. Short ones drop the title and footer (compact); very short ones
+      // (a phone held sideways) also shrink the toss headroom and hide the hint (tight).
+      root.classList.remove('coin-compact', 'coin-tight');
+      let m = measure(2.47), tight = false;
+      if (m.fitMax < 90) { root.classList.add('coin-compact'); m = measure(2.47); }
+      if (m.fitMax < 70) { root.classList.add('coin-tight'); tight = true; m = measure(1.5); }
+      // a default of up to 180px, and the visitor's size choice (never bigger than what fits)
+      const base = Math.max(tight ? 40 : 70, Math.min(180, m.fitMax));
+      size = Math.max(36, Math.min(Math.floor(base * (look ? look.sizeScale : 1)), Math.max(m.fitMax, base)));
       c.style.setProperty('--coin', size + 'px');
+      // This page is self-contained, so it never scrolls: lock the page when everything fits.
+      // (In a very cramped window it stays scrollable so nothing becomes unreachable.)
+      const bottom = c.getBoundingClientRect().bottom + window.scrollY + m.below;
+      root.classList.toggle('coin-lock', bottom <= root.clientHeight + 1);
     }
     const onResize = () => fit();
     addEventListener('resize', onResize);
+    if (window.visualViewport) visualViewport.addEventListener('resize', onResize);   // phones: address bar showing/hiding
     c.addEventListener('coinresize', onResize);            // fired by the Customize panel when the size changes
     fit();
     if (document.fonts) document.fonts.ready.then(fit);
@@ -213,11 +232,14 @@ Arcade.register({
       updateClickable();
     }
     // the coin is clickable when idle, or in the air with Ricochet on
+    const touchy = matchMedia('(pointer: coarse)').matches;     // phone or tablet
     function updateClickable() {
       const ok = !busy || rico.checked;
       toss.classList.toggle('ready', ok);
       toss.setAttribute('aria-disabled', String(!ok));
-      if (!escaped) hint.textContent = rico.checked ? 'Click the coin midair to knock it higher.' : 'Turn on Ricochet to click the coin midair.';
+      if (!escaped) hint.textContent = touchy
+        ? (rico.checked ? ($('#shake').checked ? 'Swipe up, tap or shake to ricochet.' : 'Swipe up or tap midair to ricochet.') : 'Turn on Ricochet to swipe or tap midair.')
+        : (rico.checked ? 'Click the coin midair to knock it higher.' : 'Turn on Ricochet to click the coin midair.');
     }
 
     // Where the coin's bottom edge sits in the window when resting; measured once per flip while idle.
@@ -400,11 +422,67 @@ Arcade.register({
     rico.onchange = updateClickable;
     setBusy(false);
 
+    // ---- touch and motion input: swipe up and shake do what Space/Enter do (toss, or ricochet in flight) ----
+    const kick = () => { if (!escaped) flip(); };          // once the coin has escaped, only the Reset button counts
+
+    // Swipes are read from touch events (not pointer events): they keep arriving even when the browser claims the
+    // gesture for scrolling, and they don't make the browser swallow the next tap. The page can't scroll anyway (see .coin-lock).
+    let swipe = null;
+    const NOT_SWIPE = '.cz-panel, .cz-btn, button, input, label, a, select';        // controls keep their own touches
+    const onTouchStart = (e) => {
+      const t = e.touches[0];
+      swipe = e.touches.length === 1 && !e.target.closest(NOT_SWIPE) ? { x: t.clientX, y: t.clientY, t: e.timeStamp } : null;
+    };
+    const onTouchMove = (e) => {
+      if (!swipe || e.touches.length !== 1) { swipe = null; return; }
+      if (e.timeStamp - swipe.t > 700) { swipe = null; return; }                  // too slow: a drag, not a flick
+      const t = e.touches[0], dy = swipe.y - t.clientY, dx = Math.abs(t.clientX - swipe.x);
+      if (dy > SWIPE_PX && dy > dx * 1.2) { swipe = null; kick(); }               // mostly upward and far enough
+    };
+    const onTouchEnd = () => { swipe = null; };
+    document.addEventListener('touchstart', onTouchStart, { passive: true });
+    document.addEventListener('touchmove', onTouchMove, { passive: true });
+    document.addEventListener('touchend', onTouchEnd, { passive: true });
+    document.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+    // Shake: a sudden change in the phone's acceleration. Same pace limit as a held key.
+    const shakeSw = $('#shakeSw'), shakeCb = $('#shake');
+    shakeSw.hidden = !('DeviceMotionEvent' in window && (touchy || 'ontouchstart' in window));
+    let sx = null, sy = 0, sz = 0, lastShake = 0;
+    function onMotion(e) {
+      const a = e.accelerationIncludingGravity;
+      if (!a || a.x == null) return;
+      if (sx !== null && Math.abs(a.x - sx) + Math.abs(a.y - sy) + Math.abs(a.z - sz) > SHAKE_DELTA) {
+        const now = performance.now();
+        if (now - lastShake >= KEY_REPEAT_MS) { lastShake = now; kick(); }
+      }
+      sx = a.x; sy = a.y; sz = a.z;
+    }
+    shakeCb.onchange = async () => {
+      if (!shakeCb.checked) { removeEventListener('devicemotion', onMotion); sx = null; updateClickable(); return; }
+      try {                                               // iPhones ask permission, and only in response to a tap
+        if (typeof DeviceMotionEvent.requestPermission === 'function' && (await DeviceMotionEvent.requestPermission()) !== 'granted') throw new Error('denied');
+        addEventListener('devicemotion', onMotion);
+      } catch (err) {
+        shakeCb.checked = false;
+        hint.textContent = 'Motion access was blocked. Allow it in your browser settings to shake.';
+        return;
+      }
+      updateClickable();
+    };
+
     // Customize panel (top-right of the stage): backgrounds, then the coin's material, faces and shape
     const cz = Arcade.customize && Arcade.customize(c);
     if (cz) Arcade.backgrounds.attach(c, cz);
     if (cz && Arcade.coins) { look = Arcade.coins.attach(c, cz); fit(); }   // apply the saved size straight away
 
-    return () => { if (cz) cz.destroy(); flightTimers.forEach(clearTimeout); removeEventListener('resize', onResize); ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(altRaf); cancelAnimationFrame(trailRaf); if (trailCv) trailCv.remove(); };
+    return () => {
+      document.removeEventListener('touchstart', onTouchStart); document.removeEventListener('touchmove', onTouchMove);
+      document.removeEventListener('touchend', onTouchEnd); document.removeEventListener('touchcancel', onTouchEnd);
+      removeEventListener('devicemotion', onMotion);
+      if (window.visualViewport) visualViewport.removeEventListener('resize', onResize);
+      root.classList.remove('coin-page', 'coin-lock', 'coin-compact', 'coin-tight');
+      if (cz) cz.destroy(); flightTimers.forEach(clearTimeout); removeEventListener('resize', onResize); ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(altRaf); cancelAnimationFrame(trailRaf); if (trailCv) trailCv.remove();
+    };
   },
 });

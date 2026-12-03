@@ -9,7 +9,7 @@
 *{box-sizing:border-box}
 html{color-scheme:dark}
 body{overflow-x:clip;isolation:isolate}
-body{margin:0;background:var(--bg);color:var(--text);font:400 1.05rem/1.6 var(--font);min-height:100vh;display:flex;flex-direction:column}
+body{margin:0;background:var(--bg);color:var(--text);font:400 1.05rem/1.6 var(--font);min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
 a{color:var(--blue)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 .top,main,footer{width:min(960px,100% - 2rem);margin-inline:auto}
@@ -194,3 +194,24 @@ h2{letter-spacing:0}
 .page-bg-layer{position:absolute;inset:-70px;background-size:cover;background-position:center;filter:blur(36px) saturate(1.1);opacity:0;transition:opacity .6s}
 .page-bg-layer.on{opacity:1}
 .page-bg::after{content:'';position:absolute;inset:0;background:rgba(27,24,48,.5)}
+
+/* The coin page is self-contained, so it never scrolls (coin-flip.js sets .coin-lock whenever everything fits) */
+html.coin-lock{overflow:hidden;overscroll-behavior:none}
+html.coin-lock body{position:fixed;inset:0;width:100%;overflow:hidden;touch-action:manipulation}
+.cz-panel{touch-action:pan-y}
+.switch[hidden]{display:none}
+/* short windows (a phone, or a laptop with a small window): coin-flip.js adds .coin-compact, which drops the title and footer */
+html.coin-compact h2,html.coin-compact footer{display:none}
+html.coin-compact .top{padding:.6rem 0}
+html.coin-compact main{padding-top:.4rem;padding-bottom:.6rem}
+/* tight (a phone held sideways): less empty headroom above the coin, smaller gaps, no hint line */
+html.coin-tight .coin-wrap{height:calc(var(--coin) * 1.5)}
+html.coin-tight .coin-stage{gap:.35rem;padding:.6rem}
+html.coin-tight .hint{display:none}
+html.coin-tight .result{min-height:1.5rem;font-size:1.25rem}
+html.coin-tight .history{min-height:24px}
+html.coin-tight .pip{width:22px;height:22px;font-size:.7rem}
+html.coin-tight .top{padding:.35rem 0}
+html.coin-tight .home-link{margin-bottom:0}
+html.coin-tight .btn{padding:.4rem 1.3rem}
+html.coin-tight .tally{font-size:.9rem}
