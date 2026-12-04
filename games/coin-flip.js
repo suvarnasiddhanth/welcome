@@ -11,6 +11,7 @@ Arcade.register({
     const history = [];
     let anims = [];                           // animations of the flight in progress
     let flight = null;                        // our own description of that flight (see stateAt)
+    let shakePending = false;                 // Shake is saved as on but waiting for a tap (iPhones need one to allow motion)
     let escaped = false;                      // the coin has left the atmosphere and needs a reset
     const KEY_REPEAT_MS = 400;                // holding Enter/Space ricochets at most once per this many ms
     const ESC_DONE_TEXT = "I can't see the coin anymore.";   // shown once the coin reaches ORBIT_M
@@ -97,6 +98,12 @@ Arcade.register({
     const $ = (s) => c.querySelector(s);
     const toss = $('#toss'), coin = $('#coin'), shadow = $('#shadow'), burst = $('#burst');
     const out = $('.result'), btn = $('#flip'), rico = $('#rico'), hint = $('#hint');
+
+    // Ricochet and Shake are remembered per visitor, like the background and coin choices.
+    const KEY_RICO = 'arcade.coin.ricochet', KEY_SHAKE = 'arcade.coin.shake';
+    const saved = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: it just won't persist */ } };
+    rico.checked = saved(KEY_RICO) === '1';
     c.classList.add('coin-stage');
 
     let flightTimers = [];
@@ -238,7 +245,7 @@ Arcade.register({
       toss.classList.toggle('ready', ok);
       toss.setAttribute('aria-disabled', String(!ok));
       if (!escaped) hint.textContent = touchy
-        ? (rico.checked ? ($('#shake').checked ? 'Swipe up, tap or shake to ricochet.' : 'Swipe up or tap midair to ricochet.') : 'Turn on Ricochet to swipe or tap midair.')
+        ? (shakePending ? 'Tap anywhere once to allow shaking.' : rico.checked ? ($('#shake').checked ? 'Swipe up, tap or shake to ricochet.' : 'Swipe up or tap midair to ricochet.') : 'Turn on Ricochet to swipe or tap midair.')
         : (rico.checked ? 'Click the coin midair to knock it higher.' : 'Turn on Ricochet to click the coin midair.');
     }
 
@@ -419,7 +426,7 @@ Arcade.register({
       lastKeyHit = now;
       flip();
     };
-    rico.onchange = updateClickable;
+    rico.onchange = () => { save(KEY_RICO, rico.checked ? '1' : '0'); updateClickable(); };
     setBusy(false);
 
     // ---- touch and motion input: swipe up and shake do what Space/Enter do (toss, or ricochet in flight) ----
@@ -458,18 +465,42 @@ Arcade.register({
       }
       sx = a.x; sy = a.y; sz = a.z;
     }
+    async function startShake() {                          // resolves true once motion events are flowing
+      try {                                                // iPhones ask permission, and only in response to a tap
+        if (typeof DeviceMotionEvent.requestPermission === 'function' && (await DeviceMotionEvent.requestPermission()) !== 'granted') return false;
+      } catch (err) { return false; }
+      addEventListener('devicemotion', onMotion);
+      return true;
+    }
+    const stopShake = () => { removeEventListener('devicemotion', onMotion); sx = null; };
+    const shakeBlocked = () => {
+      shakeCb.checked = false; save(KEY_SHAKE, '0');
+      hint.textContent = 'Motion access was blocked. Allow it in your browser settings to shake.';
+    };
+    let armed = null;                                      // one-time "first tap" listener while Shake waits for permission
+    const disarm = () => { if (armed) { document.removeEventListener('click', armed); document.removeEventListener('touchend', armed); armed = null; } };
+
     shakeCb.onchange = async () => {
-      if (!shakeCb.checked) { removeEventListener('devicemotion', onMotion); sx = null; updateClickable(); return; }
-      try {                                               // iPhones ask permission, and only in response to a tap
-        if (typeof DeviceMotionEvent.requestPermission === 'function' && (await DeviceMotionEvent.requestPermission()) !== 'granted') throw new Error('denied');
-        addEventListener('devicemotion', onMotion);
-      } catch (err) {
-        shakeCb.checked = false;
-        hint.textContent = 'Motion access was blocked. Allow it in your browser settings to shake.';
-        return;
+      shakePending = false; disarm();
+      if (!shakeCb.checked) { stopShake(); save(KEY_SHAKE, '0'); updateClickable(); return; }
+      if (await startShake()) { save(KEY_SHAKE, '1'); updateClickable(); } else shakeBlocked();
+    };
+
+    // Restore the saved choice. Most browsers allow motion events straight away; iPhones need a tap first.
+    if (!shakeSw.hidden && saved(KEY_SHAKE) === '1') {
+      shakeCb.checked = true;
+      if (typeof DeviceMotionEvent.requestPermission !== 'function') startShake();
+      else {
+        shakePending = true;
+        armed = async (e) => {
+          if (e.target.closest && e.target.closest('#shakeSw')) return;     // tapping the switch itself is handled by the switch
+          disarm(); shakePending = false;
+          if (await startShake()) updateClickable(); else shakeBlocked();
+        };
+        document.addEventListener('click', armed); document.addEventListener('touchend', armed);
       }
       updateClickable();
-    };
+    }
 
     // Customize panel (top-right of the stage): backgrounds, then the coin's material, faces and shape
     const cz = Arcade.customize && Arcade.customize(c);
@@ -479,7 +510,7 @@ Arcade.register({
     return () => {
       document.removeEventListener('touchstart', onTouchStart); document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('touchend', onTouchEnd); document.removeEventListener('touchcancel', onTouchEnd);
-      removeEventListener('devicemotion', onMotion);
+      removeEventListener('devicemotion', onMotion); disarm();
       if (window.visualViewport) visualViewport.removeEventListener('resize', onResize);
       root.classList.remove('coin-page', 'coin-lock', 'coin-compact', 'coin-tight');
       if (cz) cz.destroy(); flightTimers.forEach(clearTimeout); removeEventListener('resize', onResize); ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(altRaf); cancelAnimationFrame(trailRaf); if (trailCv) trailCv.remove();
