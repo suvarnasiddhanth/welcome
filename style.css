@@ -215,3 +215,7 @@ html.coin-tight .top{padding:.35rem 0}
 html.coin-tight .home-link{margin-bottom:0}
 html.coin-tight .btn{padding:.4rem 1.3rem}
 html.coin-tight .tally{font-size:.9rem}
+
+/* On big screens the coin page grows with the window (the rest of the site keeps its 960px column) */
+html.coin-page .top,html.coin-page main,html.coin-page footer{width:min(100% - clamp(2rem,5vw,4rem),2000px)}
+html.coin-page .coin-stage{justify-content:center}

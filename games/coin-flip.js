@@ -126,6 +126,7 @@ Arcade.register({
       // Roomy windows get the full layout. Short ones drop the title and footer (compact); very short ones
       // (a phone held sideways) also shrink the toss headroom and hide the hint (tight).
       root.classList.remove('coin-compact', 'coin-tight');
+      c.style.minHeight = '';                                       // measure the content's own height
       let m = measure(2.47), tight = false;
       if (m.fitMax < 90) { root.classList.add('coin-compact'); m = measure(2.47); }
       if (m.fitMax < 70) { root.classList.add('coin-tight'); tight = true; m = measure(1.5); }
@@ -136,7 +137,10 @@ Arcade.register({
       // This page is self-contained, so it never scrolls: lock the page when everything fits.
       // (In a very cramped window it stays scrollable so nothing becomes unreachable.)
       const bottom = c.getBoundingClientRect().bottom + window.scrollY + m.below;
-      root.classList.toggle('coin-lock', bottom <= root.clientHeight + 1);
+      const fits = bottom <= root.clientHeight + 1;
+      root.classList.toggle('coin-lock', fits);
+      // when it fits, let the box grow to fill the rest of the window instead of leaving a gap above the footer
+      if (fits) c.style.minHeight = Math.max(0, root.clientHeight - (c.getBoundingClientRect().top + window.scrollY) - m.below) + 'px';
     }
     const onResize = () => fit();
     addEventListener('resize', onResize);
