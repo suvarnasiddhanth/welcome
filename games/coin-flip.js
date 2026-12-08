@@ -11,6 +11,9 @@ Arcade.register({
     const history = [];
     let anims = [];                           // animations of the flight in progress
     let flight = null;                        // our own description of that flight (see stateAt)
+    const START_GOLD = 10;                    // balance a new player starts with
+    const ESCAPE_REFUNDS_BET = false;         // true: a bet on a coin that leaves the atmosphere is returned instead of lost
+    let gold = START_GOLD, betSide = null, betAmt = 1, activeBet = null;   // activeBet: the stake locked in for the toss in the air
     let shakePending = false;                 // Shake is saved as on but waiting for a tap (iPhones need one to allow motion)
     let escaped = false;                      // the coin has left the atmosphere and needs a reset
     const KEY_REPEAT_MS = 400;                // holding Enter/Space ricochets at most once per this many ms
@@ -85,7 +88,24 @@ Arcade.register({
         <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M1 20 9 6l4.5 7L16 9l7 11z"/></svg>
         <span class="up">↑</span><span>Height</span><b id="altNum">0.0 m</b>
       </div>
+      <div class="gold" id="gold" aria-label="Balance: 10 Gold"><i class="gold-coin" aria-hidden="true"></i><span id="goldNum">10</span> Gold</div>
       <p class="result" aria-live="polite">Ready when you are.</p>
+      <div class="bet" id="bet">
+        <div class="bet-controls" id="betControls">
+          <span class="bet-label">Bet</span>
+          <div class="seg" role="group" aria-label="Bet on">
+            <button type="button" class="seg-btn" data-side="h" aria-pressed="false">Heads</button>
+            <button type="button" class="seg-btn" data-side="t" aria-pressed="false">Tails</button>
+          </div>
+          <div class="stepper" role="group" aria-label="Bet amount in Gold">
+            <button type="button" class="step" id="betDown" aria-label="Lower bet">−</button>
+            <output id="betAmt">1</output>
+            <button type="button" class="step" id="betUp" aria-label="Raise bet">+</button>
+            <button type="button" class="max" id="betMax">Max</button>
+          </div>
+        </div>
+        <div class="broke" id="broke" hidden><span>Out of Gold</span><button type="button" class="max" id="startOver">Start over</button></div>
+      </div>
       <div class="row">
         <button class="btn" id="flip">Flip</button>
         <label class="switch"><input type="checkbox" id="rico" role="switch"><span class="knob" aria-hidden="true"></span>Ricochet</label>
@@ -104,6 +124,46 @@ Arcade.register({
     const saved = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: it just won't persist */ } };
     rico.checked = saved(KEY_RICO) === '1';
+
+    // ---- betting: pick a side and a stake. The stake leaves the balance when the coin is tossed; a win pays double. ----
+    const KEY_GOLD = 'arcade.coin.gold', KEY_BET = 'arcade.coin.bet';
+    const wholeNumber = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) && n >= 0 ? n : d; };
+    gold = wholeNumber(saved(KEY_GOLD), START_GOLD);
+    betAmt = Math.max(1, wholeNumber(saved(KEY_BET), 1));
+    const goldEl = $('#gold'), goldNum = $('#goldNum'), betControls = $('#betControls'), broke = $('#broke');
+    const sideBtns = [...c.querySelectorAll('.seg-btn')], amtEl = $('#betAmt');
+    const downBtn = $('#betDown'), upBtn = $('#betUp'), maxBtn = $('#betMax');
+    const fmt = (n) => n.toLocaleString();
+    let goldTimer = 0;
+    function flashGold(kind) {                              // briefly tint the balance green (won) or red (staked)
+      goldEl.classList.remove('up', 'down'); void goldEl.offsetWidth; goldEl.classList.add(kind);
+      clearTimeout(goldTimer); goldTimer = setTimeout(() => goldEl.classList.remove(kind), 900);
+    }
+    function setGold(n) { gold = n; save(KEY_GOLD, String(gold)); }
+    function renderBet() {
+      betAmt = Math.min(Math.max(1, betAmt), Math.max(1, gold));
+      goldNum.textContent = fmt(gold);
+      goldEl.setAttribute('aria-label', `Balance: ${fmt(gold)} Gold`);
+      const poor = gold <= 0 && !activeBet;
+      betControls.hidden = poor; broke.hidden = !poor;
+      const locked = busy || escaped;                       // no changing a bet once the coin is in the air
+      sideBtns.forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.side === betSide)); b.disabled = locked; });
+      amtEl.textContent = fmt(betAmt);
+      const open = !locked && betSide !== null;
+      downBtn.disabled = !open || betAmt <= 1;
+      upBtn.disabled = maxBtn.disabled = !open || betAmt >= gold;
+      if (!escaped) btn.textContent = betSide ? `Bet ${fmt(betAmt)} · Flip` : 'Flip';
+    }
+    sideBtns.forEach((b) => { b.onclick = () => { if (busy || escaped || gold <= 0) return; betSide = betSide === b.dataset.side ? null : b.dataset.side; renderBet(); }; });
+    const changeBet = (n) => { betAmt = Math.min(Math.max(1, n), Math.max(1, gold)); save(KEY_BET, String(betAmt)); renderBet(); };
+    downBtn.onclick = () => changeBet(betAmt - 1);
+    upBtn.onclick = () => changeBet(betAmt + 1);
+    maxBtn.onclick = () => changeBet(gold);
+    function resetGold() {                                  // a fresh start (also offered in Customize)
+      if (busy || escaped) return;
+      setGold(START_GOLD); betSide = null; flashGold('up'); renderBet();
+    }
+    $('#startOver').onclick = resetGold;
     c.classList.add('coin-stage');
 
     let flightTimers = [];
@@ -123,13 +183,14 @@ Arcade.register({
         const need = top + c.offsetHeight + below;
         return { below, fitMax: Math.floor((wrap.offsetHeight + (root.clientHeight - need)) / k) };   // biggest coin that fits
       };
-      // Roomy windows get the full layout. Short ones drop the title and footer (compact); very short ones
-      // (a phone held sideways) also shrink the toss headroom and hide the hint (tight).
-      root.classList.remove('coin-compact', 'coin-tight');
+      // Roomy windows get the full layout. Short ones drop the title and footer (compact), then shrink the toss
+      // headroom (tight), and a phone held sideways also hides the hint and tally (tiny).
+      root.classList.remove('coin-compact', 'coin-tight', 'coin-tiny');
       c.style.minHeight = '';                                       // measure the content's own height
       let m = measure(2.47), tight = false;
       if (m.fitMax < 90) { root.classList.add('coin-compact'); m = measure(2.47); }
       if (m.fitMax < 70) { root.classList.add('coin-tight'); tight = true; m = measure(1.5); }
+      if (m.fitMax < 70) { root.classList.add('coin-tiny'); m = measure(1.5); }   // landscape phone: hide the hint and tally too
       // a default of up to 180px, and the visitor's size choice (never bigger than what fits)
       const base = Math.max(tight ? 40 : 70, Math.min(180, m.fitMax));
       size = Math.max(36, Math.min(Math.floor(base * (look ? look.sizeScale : 1)), Math.max(m.fitMax, base)));
@@ -232,7 +293,13 @@ Arcade.register({
     function settle(isHeads) {
       isHeads ? heads++ : tails++;
       history.push(isHeads ? 'h' : 't');
-      out.textContent = isHeads ? 'Heads!' : 'Tails!';
+      let msg = isHeads ? 'Heads!' : 'Tails!';
+      if (activeBet) {                                      // a win pays double the stake; a loss was already taken at the toss
+        if ((activeBet.side === 'h') === isHeads) { setGold(gold + activeBet.amt * 2); flashGold('up'); msg += ` Won ${fmt(activeBet.amt * 2)} Gold`; }
+        else msg += ` Lost ${fmt(activeBet.amt)} Gold`;
+        activeBet = null; betSide = null;
+      }
+      out.textContent = msg; renderBet();
       $('#h').textContent = heads; $('#t').textContent = tails;
       renderHistory();
     }
@@ -240,7 +307,7 @@ Arcade.register({
     function setBusy(b) {
       busy = b; btn.disabled = b;
       out.setAttribute('aria-live', b ? 'off' : 'polite');   // don't announce every ricochet
-      updateClickable();
+      renderBet(); updateClickable();
     }
     // the coin is clickable when idle, or in the air with Ricochet on
     const touchy = matchMedia('(pointer: coarse)').matches;     // phone or tablet
@@ -379,6 +446,12 @@ Arcade.register({
       out.textContent = 'Left the atmosphere!';
       hint.textContent = 'It is never coming back. Press Reset for a new coin.';
       btn.textContent = 'Reset'; btn.disabled = true;
+      if (activeBet) {
+        if (ESCAPE_REFUNDS_BET) { setGold(gold + activeBet.amt); flashGold('up'); hint.textContent = `Your ${fmt(activeBet.amt)} Gold bet was refunded. Press Reset for a new coin.`; }
+        else hint.textContent = `Your ${fmt(activeBet.amt)} Gold bet went with it. Press Reset for a new coin.`;
+        activeBet = null;
+      }
+      betSide = null; renderBet();
       later(() => { btn.disabled = false; }, 1500);          // brief delay so a held key can't reset it instantly
       if (!altRaf) altRaf = requestAnimationFrame(trackHeight);
     }
@@ -389,7 +462,7 @@ Arcade.register({
       alt.classList.remove('show'); altShown = false;
       toss.style.visibility = shadow.style.visibility = '';
       coin.style.transform = 'rotateX(0deg)';
-      btn.textContent = 'Flip'; out.textContent = 'Ready when you are.';
+      betSide = null; activeBet = null; out.textContent = 'Ready when you are.';
       setBusy(false);
       if (pendingFit) { pendingFit = false; fit(); }
     }
@@ -399,6 +472,9 @@ Arcade.register({
       if (busy) { if (rico.checked) ricochet(); return; }   // midair clicks only count with Ricochet on
       measureRest();
       setBusy(true); ricochets = 0;
+      activeBet = betSide && gold >= 1 ? { side: betSide, amt: Math.min(betAmt, gold) } : null;
+      if (activeBet) { setGold(gold - activeBet.amt); flashGold('down'); }
+      renderBet();
       out.textContent = '…';
       if (still) {                                          // reduced motion: skip the flight
         const isHeads = Math.random() < 0.5;
@@ -509,14 +585,20 @@ Arcade.register({
     // Customize panel (top-right of the stage): backgrounds, then the coin's material, faces and shape
     const cz = Arcade.customize && Arcade.customize(c);
     if (cz) Arcade.backgrounds.attach(c, cz);
+    if (cz) {
+      const rb = document.createElement('button');
+      rb.type = 'button'; rb.className = 'cn-reset'; rb.textContent = `Reset Gold to ${START_GOLD}`;
+      rb.onclick = resetGold;
+      cz.add('Gold', rb);
+    }
     if (cz && Arcade.coins) { look = Arcade.coins.attach(c, cz); fit(); }   // apply the saved size straight away
 
     return () => {
       document.removeEventListener('touchstart', onTouchStart); document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('touchend', onTouchEnd); document.removeEventListener('touchcancel', onTouchEnd);
-      removeEventListener('devicemotion', onMotion); disarm();
+      removeEventListener('devicemotion', onMotion); disarm(); clearTimeout(goldTimer);
       if (window.visualViewport) visualViewport.removeEventListener('resize', onResize);
-      root.classList.remove('coin-page', 'coin-lock', 'coin-compact', 'coin-tight');
+      root.classList.remove('coin-page', 'coin-lock', 'coin-compact', 'coin-tight', 'coin-tiny');
       if (cz) cz.destroy(); flightTimers.forEach(clearTimeout); removeEventListener('resize', onResize); ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(altRaf); cancelAnimationFrame(trailRaf); if (trailCv) trailCv.remove();
     };
   },

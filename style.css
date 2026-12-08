@@ -126,7 +126,7 @@ select{background:var(--bg);color:var(--text);border-color:var(--line);padding:.
 /* customize panel + background picker */
 .coin-stage{position:relative}
 .coin-stage.has-bg{background-image:linear-gradient(rgba(27,24,48,.3),rgba(27,24,48,.3)),var(--stage-bg);background-size:cover;background-position:center}
-.coin-stage.has-bg :is(.result,.tally,.hint){color:var(--text);text-shadow:0 1px 8px rgba(0,0,0,.85)}
+.coin-stage.has-bg :is(.result,.tally,.hint,.bet-label,.broke span){color:var(--text);text-shadow:0 1px 8px rgba(0,0,0,.85)}
 .cz-btn{position:absolute;top:.75rem;right:.75rem;z-index:5;font:inherit;font-weight:700;font-size:.9rem;color:var(--text);background:rgba(27,24,48,.85);border:2px solid var(--line);border-radius:999px;padding:.35rem .9rem;cursor:pointer}
 .cz-btn:hover,.cz-btn[aria-expanded=true]{border-color:var(--accent)}
 .cz-panel{position:absolute;top:3.4rem;right:.75rem;z-index:6;width:min(380px,calc(100% - 1.5rem));max-height:calc(100% - 4.4rem);overflow:auto;padding:1rem;background:var(--bg);border:2px solid var(--line);border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.5);text-align:left}
@@ -184,7 +184,7 @@ footer{padding:1rem 0;color:var(--muted);font-size:.9rem;border-top:1px solid va
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Chakra Petch for headings, nav, buttons and short labels (weights 400-700 are loaded, so bold is real bold) */
-.brand,.top nav a,.hero h1,h2,.tile strong,.tile .play,.btn,.cz-btn,.cn-reset,.result,.tally,.altitude,.switch,.cz-panel h3,.pip,.nav,.dots button{
+.brand,.top nav a,.hero h1,h2,.tile strong,.tile .play,.btn,.cz-btn,.cn-reset,.result,.tally,.altitude,.switch,.cz-panel h3,.pip,.nav,.dots button,.gold,.seg-btn,.step,.max,.bet-label,.broke{
   font-family:var(--font-display)}
 .hero h1{font-size:clamp(2.4rem,8vw,5rem);line-height:1;letter-spacing:-.01em;font-weight:700}
 h2{letter-spacing:0}
@@ -204,10 +204,9 @@ html.coin-lock body{position:fixed;inset:0;width:100%;overflow:hidden;touch-acti
 html.coin-compact h2,html.coin-compact footer{display:none}
 html.coin-compact .top{padding:.6rem 0}
 html.coin-compact main{padding-top:.4rem;padding-bottom:.6rem}
-/* tight (a phone held sideways): less empty headroom above the coin, smaller gaps, no hint line */
+/* tight: less empty headroom above the coin and smaller gaps. tiny (a phone held sideways) also drops the hint and tally */
 html.coin-tight .coin-wrap{height:calc(var(--coin) * 1.5)}
 html.coin-tight .coin-stage{gap:.35rem;padding:.6rem}
-html.coin-tight .hint{display:none}
 html.coin-tight .result{min-height:1.5rem;font-size:1.25rem}
 html.coin-tight .history{min-height:24px}
 html.coin-tight .pip{width:22px;height:22px;font-size:.7rem}
@@ -219,3 +218,32 @@ html.coin-tight .tally{font-size:.9rem}
 /* On big screens the coin page grows with the window (the rest of the site keeps its 960px column) */
 html.coin-page .top,html.coin-page main,html.coin-page footer{width:min(100% - clamp(2rem,5vw,4rem),2000px)}
 html.coin-page .coin-stage{justify-content:center}
+
+/* betting: Gold balance (top-left of the box, mirroring Customize), side + stake controls above the Flip button */
+.gold{position:absolute;top:.75rem;left:.75rem;z-index:5;display:flex;align-items:center;gap:.45rem;padding:.35rem .9rem;border-radius:999px;background:rgba(27,24,48,.85);border:2px solid var(--line);color:var(--text);font-size:.9rem;font-weight:700;font-variant-numeric:tabular-nums}
+.gold-coin{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff0a8,var(--accent) 50%,#d9a400);box-shadow:inset 0 0 0 1.5px rgba(120,80,0,.5)}
+.gold.up{animation:goldup .9s ease-out}
+.gold.down{animation:golddown .9s ease-out}
+@keyframes goldup{0%,100%{transform:scale(1)}20%{transform:scale(1.16);border-color:#6dffb0;color:#6dffb0}}
+@keyframes golddown{0%,100%{transform:scale(1)}20%{transform:scale(.94);border-color:#ff8a8a;color:#ff8a8a}}
+.bet{display:flex;justify-content:center;min-height:38px}
+.bet-controls,.broke{display:flex;align-items:center;justify-content:center;gap:.6rem;flex-wrap:wrap}
+.bet-controls[hidden],.broke[hidden]{display:none}
+.bet-label{color:var(--muted);font-size:.8rem;letter-spacing:.06em;text-transform:uppercase}
+.seg{display:inline-flex;gap:.35rem}
+.seg-btn{font-size:.9rem;color:var(--text);background:rgba(27,24,48,.65);border:2px solid var(--line);border-radius:999px;padding:.25rem .85rem;cursor:pointer}
+.seg-btn:hover:not(:disabled){border-color:var(--muted)}
+.seg-btn[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.seg-btn:disabled{cursor:default;opacity:.6}.seg-btn[aria-pressed=true]:disabled{opacity:1}
+.stepper{display:inline-flex;align-items:center;gap:.3rem}
+.stepper output{min-width:3ch;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.step,.max{font-size:.9rem;color:var(--text);background:rgba(27,24,48,.65);border:2px solid var(--line);cursor:pointer;line-height:1}
+.step{width:34px;height:34px;border-radius:50%;font-size:1.2rem}
+.max{border-radius:999px;padding:.35rem .8rem}
+.step:hover:not(:disabled),.max:hover:not(:disabled){border-color:var(--accent)}
+.step:disabled,.max:disabled{opacity:.45;cursor:default}
+html.coin-tight .bet{min-height:30px}
+html.coin-tight .step{width:28px;height:28px}
+html.coin-tight .seg-btn{padding:.15rem .7rem}
+html.coin-tight .gold{padding:.2rem .7rem}
+html.coin-tiny .hint,html.coin-tiny .tally{display:none}
