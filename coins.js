@@ -73,36 +73,48 @@ Arcade.coins = (() => {
   // near-square pictures are stretched to fill the circle; anything else is cropped to fit
   const fitOf = (img) => (img.naturalWidth && img.naturalHeight && Math.abs(img.naturalWidth / img.naturalHeight - 1) < 0.1 ? '100% 100%' : 'cover');
 
-  // a radiogroup of buttons with arrow-key navigation
-  function radios(label, items, render) {
+  // A radiogroup of buttons with arrow-key navigation. With opts.key, an option can be locked (see Arcade.shop):
+  // choosing a locked option asks to buy it, and the arrow keys only move focus onto it.
+  function radios(label, items, render, { cz, key = () => null } = {}) {
+    const shop = Arcade.shop;
     const el = document.createElement('div');
     el.className = 'bg-grid'; el.setAttribute('role', 'radiogroup'); el.setAttribute('aria-label', label);
     let handler = () => {};
+    const unlocked = (it) => { const k = key(it); return !k || shop.isUnlocked(k); };
+    const choose = (it) => {
+      const k = key(it);
+      if (!k || shop.isUnlocked(k)) { handler(it, true); return; }
+      shop.request(k, it.label, cz).then((ok) => { if (ok) handler(it, true); });
+    };
     const btns = items.map((it, i) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'bg-opt'; b.title = it.label;
       b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
       render(b, it);
-      b.onclick = () => handler(it, true);
+      const k = key(it); if (k) shop.badge(b, k, it.label);
+      b.onclick = () => choose(it);
       b.onkeydown = (e) => {
         const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
         if (!d) return;
         e.preventDefault();
         const j = (i + d + items.length) % items.length;
-        handler(items[j], true); btns[j].focus();
+        btns[j].focus();
+        if (unlocked(items[j])) handler(items[j], true);
       };
       el.append(b);
       return b;
     });
     return {
-      el,
+      el, unlocked,
       mark(item) { btns.forEach((b, i) => { const on = items[i] === item; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }); },
       onPick(fn) { handler = fn; },
+      refresh() { btns.forEach((b, i) => { const k = key(items[i]); if (k) shop.badge(b, k, items[i].label); }); },   // re-draw locks and prices
     };
   }
   const span = (cls, text) => { const s = document.createElement('span'); s.className = cls; if (text != null) s.textContent = text; return s; };
 
   function attach(stage, cz) {
+    const shop = Arcade.shop;
     const coinEl = stage.querySelector('.coin');
     const glyphH = stage.querySelector('.face.front .rim span'), glyphT = stage.querySelector('.face.back .rim span');
     let curMat = MATERIALS[0], photo = null, photoImg = null;           // photo: colours taken from an image coin's own rim
@@ -114,7 +126,7 @@ Arcade.coins = (() => {
     const mats = radios('Coin material', MATERIALS, (b, m) => {
       const sw = span('sw'); sw.style.background = m.swatch;
       b.append(sw, span('bg-name', m.label));
-    });
+    }, { cz, key: (m) => 'mat:' + m.id });
     const matBox = document.createElement('div');
     matBox.append(mats.el, note);
     cz.add('Coin material', matBox);
@@ -140,7 +152,14 @@ Arcade.coins = (() => {
       paint();
     }
     mats.onPick(setMaterial);
-    setMaterial(MATERIALS.find((m) => m.id === read(KEY.material)) || MATERIALS[0], false);
+    setMaterial(MATERIALS[0], false);
+    const restoreMat = () => {                            // the saved metal, if it is unlocked
+      const m = MATERIALS.find((x) => x.id === read(KEY.material));
+      if (m && m !== curMat && mats.unlocked(m)) setMaterial(m, false);
+    };
+    restoreMat();
+    shop.ready.then(() => { mats.refresh(); restoreMat(); });         // prices and free items come from shop.config.js
+    cz.onDestroy(shop.onChange(() => { mats.refresh(); if (!mats.unlocked(curMat)) setMaterial(MATERIALS[0], true); }));
 
     // faces
     let custom = ['', ''];
@@ -186,11 +205,11 @@ Arcade.coins = (() => {
       }
     }
 
-    manifest().then((coins) => {
+    Promise.all([manifest(), shop.ready]).then(([coins]) => {
       items = SYMBOLS.map(([h, t], i) => ({ id: 'sym:' + i, kind: 'sym', h, t, label: h + ' / ' + t }))
         .concat([{ id: 'custom', kind: 'custom', label: 'Custom' }])
         .concat(coins.map((c) => ({
-          id: 'img:' + c.id, kind: 'img', label: pretty(c.id),
+          id: 'img:' + c.id, kind: 'img', coin: c.id, label: pretty(c.id),
           heads: 'coins/' + encodeURIComponent(c.heads), tails: 'coins/' + encodeURIComponent(c.tails),
         })));
       faces = radios('Coin faces', items, (b, it) => {
@@ -199,11 +218,13 @@ Arcade.coins = (() => {
         else if (it.kind === 'custom') thumb.textContent = '✎';
         else for (const src of [it.heads, it.tails]) { const im = new Image(); im.src = src; im.alt = ''; im.loading = 'lazy'; im.decoding = 'async'; thumb.append(im); }
         b.append(thumb, span('bg-name', it.label));
-      });
+      }, { cz, key: (it) => (it.kind === 'img' ? 'coin:' + it.coin : null) });     // only image coins are for sale
       faces.onPick(setFaces);
       holder.prepend(faces.el);
-      const saved = read(KEY.faces);
-      setFaces(items.find((it) => it.id === saved) || items[0], false);
+      setFaces(items[0], false);
+      const it = items.find((x) => x.id === read(KEY.faces));                       // the saved coin, if it is unlocked
+      if (it && it !== current && faces.unlocked(it)) setFaces(it, false);
+      cz.onDestroy(shop.onChange(() => { faces.refresh(); if (!faces.unlocked(current)) setFaces(items[0], true); }));
     });
 
     // ---- shape: size, thickness, edge style ----

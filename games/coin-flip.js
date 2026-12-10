@@ -11,7 +11,7 @@ Arcade.register({
     const history = [];
     let anims = [];                           // animations of the flight in progress
     let flight = null;                        // our own description of that flight (see stateAt)
-    const START_GOLD = 10;                    // balance a new player starts with
+    const wallet = Arcade.wallet, START_GOLD = wallet.START;   // the Gold balance lives in the wallet (shared with the shop)
     const ESCAPE_REFUNDS_BET = false;         // true: a bet on a coin that leaves the atmosphere is returned instead of lost
     let gold = START_GOLD, betSide = null, betAmt = 1, activeBet = null;   // activeBet: the stake locked in for the toss in the air
     let shakePending = false;                 // Shake is saved as on but waiting for a tap (iPhones need one to allow motion)
@@ -126,9 +126,9 @@ Arcade.register({
     rico.checked = saved(KEY_RICO) === '1';
 
     // ---- betting: pick a side and a stake. The stake leaves the balance when the coin is tossed; a win pays double. ----
-    const KEY_GOLD = 'arcade.coin.gold', KEY_BET = 'arcade.coin.bet';
+    const KEY_BET = 'arcade.coin.bet';
     const wholeNumber = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) && n >= 0 ? n : d; };
-    gold = wholeNumber(saved(KEY_GOLD), START_GOLD);
+    gold = wallet.get();
     betAmt = Math.max(1, wholeNumber(saved(KEY_BET), 1));
     const goldEl = $('#gold'), goldNum = $('#goldNum'), betControls = $('#betControls'), broke = $('#broke');
     const sideBtns = [...c.querySelectorAll('.seg-btn')], amtEl = $('#betAmt');
@@ -139,7 +139,8 @@ Arcade.register({
       goldEl.classList.remove('up', 'down'); void goldEl.offsetWidth; goldEl.classList.add(kind);
       clearTimeout(goldTimer); goldTimer = setTimeout(() => goldEl.classList.remove(kind), 900);
     }
-    function setGold(n) { gold = n; save(KEY_GOLD, String(gold)); }
+    function setGold(n) { wallet.set(n); }                  // the wallet saves it and tells us (and the Customize panel) the new balance
+    let resetBtn = null;                                    // Customize > Gold > Reset progress
     function renderBet() {
       betAmt = Math.min(Math.max(1, betAmt), Math.max(1, gold));
       goldNum.textContent = fmt(gold);
@@ -147,6 +148,7 @@ Arcade.register({
       const poor = gold <= 0 && !activeBet;
       betControls.hidden = poor; broke.hidden = !poor;
       const locked = busy || escaped;                       // no changing a bet once the coin is in the air
+      if (resetBtn) resetBtn.disabled = locked;
       sideBtns.forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.side === betSide)); b.disabled = locked; });
       amtEl.textContent = fmt(betAmt);
       const open = !locked && betSide !== null;
@@ -164,6 +166,7 @@ Arcade.register({
       setGold(START_GOLD); betSide = null; flashGold('up'); renderBet();
     }
     $('#startOver').onclick = resetGold;
+    const offWallet = wallet.onChange((n) => { gold = n; renderBet(); });   // also covers purchases made in the Customize panel
     c.classList.add('coin-stage');
 
     let flightTimers = [];
@@ -587,8 +590,13 @@ Arcade.register({
     if (cz) Arcade.backgrounds.attach(c, cz);
     if (cz) {
       const rb = document.createElement('button');
-      rb.type = 'button'; rb.className = 'cn-reset'; rb.textContent = `Reset Gold to ${START_GOLD}`;
-      rb.onclick = resetGold;
+      rb.type = 'button'; rb.className = 'cn-reset'; rb.textContent = 'Reset progress';
+      rb.onclick = async () => {                              // back to the start: Gold, and every unlock locked again
+        if (busy || escaped) return;
+        const yes = await cz.confirm({ message: 'Reset your progress?', detail: `Back to ${START_GOLD} Gold, and everything you unlocked is locked again.`, okLabel: 'Reset' });
+        if (yes && !busy) { betSide = null; wallet.set(START_GOLD); Arcade.shop.lockAll(); renderBet(); }
+      };
+      resetBtn = rb;
       cz.add('Gold', rb);
     }
     if (cz && Arcade.coins) { look = Arcade.coins.attach(c, cz); fit(); }   // apply the saved size straight away
@@ -596,7 +604,7 @@ Arcade.register({
     return () => {
       document.removeEventListener('touchstart', onTouchStart); document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('touchend', onTouchEnd); document.removeEventListener('touchcancel', onTouchEnd);
-      removeEventListener('devicemotion', onMotion); disarm(); clearTimeout(goldTimer);
+      removeEventListener('devicemotion', onMotion); disarm(); clearTimeout(goldTimer); offWallet();
       if (window.visualViewport) visualViewport.removeEventListener('resize', onResize);
       root.classList.remove('coin-page', 'coin-lock', 'coin-compact', 'coin-tight', 'coin-tiny');
       if (cz) cz.destroy(); flightTimers.forEach(clearTimeout); removeEventListener('resize', onResize); ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(altRaf); cancelAnimationFrame(trailRaf); if (trailCv) trailCv.remove();

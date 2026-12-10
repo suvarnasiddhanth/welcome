@@ -184,7 +184,7 @@ footer{padding:1rem 0;color:var(--muted);font-size:.9rem;border-top:1px solid va
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Chakra Petch for headings, nav, buttons and short labels (weights 400-700 are loaded, so bold is real bold) */
-.brand,.top nav a,.hero h1,h2,.tile strong,.tile .play,.btn,.cz-btn,.cn-reset,.result,.tally,.altitude,.switch,.cz-panel h3,.pip,.nav,.dots button,.gold,.seg-btn,.step,.max,.bet-label,.broke{
+.brand,.top nav a,.hero h1,h2,.tile strong,.tile .play,.btn,.cz-btn,.cn-reset,.result,.tally,.altitude,.switch,.cz-panel h3,.pip,.nav,.dots button,.gold,.seg-btn,.step,.max,.bet-label,.broke,.lock,.cz-head strong,.cz-msg,.cz-ok,.cz-cancel{
   font-family:var(--font-display)}
 .hero h1{font-size:clamp(2.4rem,8vw,5rem);line-height:1;letter-spacing:-.01em;font-weight:700}
 h2{letter-spacing:0}
@@ -247,3 +247,21 @@ html.coin-tight .step{width:28px;height:28px}
 html.coin-tight .seg-btn{padding:.15rem .7rem}
 html.coin-tight .gold{padding:.2rem .7rem}
 html.coin-tiny .hint,html.coin-tiny .tally{display:none}
+
+/* shop: balance in the panel header, lock + price on locked options, confirmation bar */
+.cz-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.9rem}
+.cz-head strong{font-size:1rem}
+.cz-wallet{display:inline-flex;align-items:center;gap:.4rem;font-weight:700;font-variant-numeric:tabular-nums;font-size:.9rem}
+.bg-opt{position:relative}
+.lock{position:absolute;top:.5rem;right:.5rem;display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .45rem;border-radius:999px;background:rgba(27,24,48,.9);border:1.5px solid var(--accent);color:var(--accent);font-size:.72rem;font-weight:700;line-height:1.5;pointer-events:none}
+.lock .gold-coin{width:9px;height:9px}
+.bg-opt.locked .bg-thumb,.bg-opt.locked .sw,.bg-opt.locked .face-thumb{filter:grayscale(.75) brightness(.55)}
+.cz-confirm{position:sticky;bottom:-1rem;margin:1rem -1rem -1rem;padding:.9rem 1rem;background:var(--surface);border-top:2px solid var(--accent);box-shadow:0 -10px 24px rgba(0,0,0,.4)}
+.cz-confirm p{margin:0}
+.cz-msg{font-weight:700}
+.cz-sub{color:var(--muted);font-size:.85rem;margin:.15rem 0 .7rem !important}
+.cz-actions{display:flex;gap:.6rem}
+.cz-ok,.cz-cancel{font:inherit;font-weight:700;font-size:.9rem;border-radius:999px;padding:.4rem 1.1rem;cursor:pointer;border:2px solid var(--accent)}
+.cz-ok{background:var(--accent);color:var(--accent-ink)}
+.cz-ok:disabled{opacity:.45;cursor:default}
+.cz-cancel{background:none;color:var(--text);border-color:var(--line)}
