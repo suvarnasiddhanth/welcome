@@ -1,12 +1,18 @@
 /* Shop settings for the Customize panel. This file is optional: delete it and everything uses the default prices.
 
-   Keys:  bg:<file name in /backgrounds>   coin:<coin name in /coins>   mat:<metal id>
-   Anything not listed here costs the default for its kind (see DEFAULT_PRICE in customize.js):
-   backgrounds 20 Gold, image coins 30 Gold, metals 25 Gold.
-   Always free: the Default background, the Gold metal, the symbol faces, and the edge and shape controls.
+   THE EASY WAY: put the price in the picture's file name, just before the extension.
+     backgrounds/Journey.price-40.png     costs 40 Gold          backgrounds/Journey.free.png     is free
+     coins/Lucky-heads.price-60.png       costs 60 Gold (on either picture of the pair; the heads one wins if both differ)
+   The price is not part of the item's name, so renaming the file to change the price keeps any unlock.
 
-   free:  items that start unlocked, e.g. 'bg:Journey.png'
-   price: Gold cost per item (0 = free) */
+   THIS FILE: use it to override a file-name price, or to price metals (they have no files).
+     Keys:  bg:<name of the background file, without the price tag>   coin:<coin name>   mat:<metal id>
+     free:  items that start unlocked, e.g. 'bg:Journey.png'
+     price: Gold cost per item (0 = free)
+
+   Which price wins: this file, then the file name, then the default for that kind of item
+   (see DEFAULT_PRICE in customize.js: backgrounds 20 Gold, image coins 30, metals 25).
+   Always free: the Default background, the Gold metal, the symbol faces, and the edge and shape controls. */
 window.ARCADE_SHOP = {
   free: [],
   price: {

@@ -209,9 +209,10 @@ Arcade.coins = (() => {
       items = SYMBOLS.map(([h, t], i) => ({ id: 'sym:' + i, kind: 'sym', h, t, label: h + ' / ' + t }))
         .concat([{ id: 'custom', kind: 'custom', label: 'Custom' }])
         .concat(coins.map((c) => ({
-          id: 'img:' + c.id, kind: 'img', coin: c.id, label: pretty(c.id),
+          id: 'img:' + c.id, kind: 'img', coin: c.id, label: pretty(c.id), price: c.price,
           heads: 'coins/' + encodeURIComponent(c.heads), tails: 'coins/' + encodeURIComponent(c.tails),
         })));
+      items.forEach((it) => { if (it.kind === 'img') shop.hint('coin:' + it.coin, it.price); });
       faces = radios('Coin faces', items, (b, it) => {
         const thumb = span('face-thumb');
         if (it.kind === 'sym') thumb.textContent = it.h + ' ' + it.t;

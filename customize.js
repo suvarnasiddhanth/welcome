@@ -29,6 +29,7 @@ Arcade.shop = (() => {
   const DEFAULT_PRICE = { bg: 20, coin: 30, mat: 25 };
   const ALWAYS_FREE = new Set(['bg:default', 'mat:gold']);          // what every player starts with
   let cfg = { free: [], price: {} };
+  const hints = {};                                                 // prices written in file names, e.g. Journey.price-40.png
   const owned = new Set();
   const subs = new Set();
   const emit = () => subs.forEach((f) => f());
@@ -58,8 +59,9 @@ Arcade.shop = (() => {
 
   const price = (key) => {
     if (ALWAYS_FREE.has(key) || cfg.free.includes(key)) return 0;
-    const p = cfg.price[key];
-    return Number.isFinite(p) && p >= 0 ? Math.floor(p) : (DEFAULT_PRICE[key.split(':')[0]] ?? 25);
+    // shop.config.js beats a price in the file name, which beats the default for that kind of item
+    for (const p of [cfg.price[key], hints[key]]) if (Number.isFinite(p) && p >= 0) return Math.floor(p);
+    return DEFAULT_PRICE[key.split(':')[0]] ?? 25;
   };
   const isUnlocked = (key) => price(key) === 0 || owned.has(key);
 
@@ -86,7 +88,8 @@ Arcade.shop = (() => {
   }
   function lockAll() { owned.clear(); save(); emit(); }
 
-  return { ready, price, isUnlocked, badge, request, lockAll, onChange(fn) { subs.add(fn); return () => subs.delete(fn); } };
+  const hint = (key, p) => { if (Number.isFinite(p)) hints[key] = p; };
+  return { ready, price, hint, isUnlocked, badge, request, lockAll, onChange(fn) { subs.add(fn); return () => subs.delete(fn); } };
 })();
 
 Arcade.customize = function (stage) {
@@ -238,8 +241,10 @@ Arcade.backgrounds = (() => {
     }
 
     Promise.all([manifest(), shop.ready]).then(([files]) => {
+      const entries = files.map((f) => (typeof f === 'string' ? { file: f, id: f } : f));
       items = [{ id: 'default', label: 'Default' }]
-        .concat(files.map((f) => ({ id: f, label: pretty(f), src: 'backgrounds/' + encodeURIComponent(f) })));
+        .concat(entries.map((e) => ({ id: e.id, label: pretty(e.id), src: 'backgrounds/' + encodeURIComponent(e.file), price: e.price })));
+      items.forEach((item) => shop.hint(keyOf(item), item.price));
       buttons = items.map((item, i) => {
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'bg-opt';
