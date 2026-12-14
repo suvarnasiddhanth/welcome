@@ -184,7 +184,7 @@ footer{padding:1rem 0;color:var(--muted);font-size:.9rem;border-top:1px solid va
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Chakra Petch for headings, nav, buttons and short labels (weights 400-700 are loaded, so bold is real bold) */
-.brand,.top nav a,.hero h1,h2,.tile strong,.tile .play,.btn,.cz-btn,.cn-reset,.result,.tally,.altitude,.switch,.cz-panel h3,.pip,.nav,.dots button,.gold,.seg-btn,.step,.max,.bet-label,.broke,.lock,.cz-head strong,.cz-msg,.cz-ok,.cz-cancel{
+.brand,.top nav a,.hero h1,h2,.tile strong,.tile .play,.btn,.cz-btn,.cn-reset,.result,.tally,.altitude,.switch,.cz-panel h3,.pip,.nav,.dots button,.gold,.seg-btn,.step,.max,.bet-label,.broke,.lock,.moon-hud,.toast strong,.toast-btn,.cz-head strong,.cz-msg,.cz-ok,.cz-cancel{
   font-family:var(--font-display)}
 .hero h1{font-size:clamp(2.4rem,8vw,5rem);line-height:1;letter-spacing:-.01em;font-weight:700}
 h2{letter-spacing:0}
@@ -265,3 +265,31 @@ html.coin-tiny .hint,html.coin-tiny .tally{display:none}
 .cz-ok{background:var(--accent);color:var(--accent-ink)}
 .cz-ok:disabled{opacity:.45;cursor:default}
 .cz-cancel{background:none;color:var(--text);border-color:var(--line)}
+
+/* Lunar coin: phase countdown under the Gold pill (rule on hover, tap on touch), hover tip in the picker, mystery tile, toast, starfield */
+.moon-hud{position:absolute;top:3.35rem;left:.75rem;z-index:5;display:flex;align-items:center;gap:.45rem;padding:.25rem .8rem .25rem .3rem;border-radius:999px;background:rgba(27,24,48,.85);border:2px solid var(--line);color:var(--text);font-size:.8rem;font-weight:700;cursor:help;text-align:left}
+.moon-hud[hidden]{display:none}
+.moon-hud:hover,.moon-hud.open{border-color:#bcd2ff}
+.moon-ico{width:22px;height:22px;border-radius:50%}
+.moon-tip{position:absolute;left:0;top:calc(100% + .5rem);width:min(260px,70vw);padding:.7rem .85rem;border-radius:14px;background:var(--surface);border:2px solid #bcd2ff;color:var(--text);font-family:var(--font);font-weight:400;font-size:.8rem;line-height:1.4;box-shadow:0 10px 28px rgba(0,0,0,.5);opacity:0;visibility:hidden;transition:opacity .15s;pointer-events:none}
+.moon-hud:hover .moon-tip,.moon-hud:focus-visible .moon-tip,.moon-hud.open .moon-tip{opacity:1;visibility:visible}
+.cn-tip{margin:.7rem 0 0;font-size:.8rem;line-height:1.4;color:var(--muted)}
+.cn-tip:empty{display:none}
+.face-thumb.mystery{font-size:1.6rem;color:var(--muted);background:radial-gradient(circle,#1b2140,#05060d);border-radius:8px}
+.bg-opt.locked .face-thumb.mystery{filter:none}
+.bg-opt.mystery .bg-name{letter-spacing:.2em}
+.toast{position:absolute;left:50%;top:18%;transform:translateX(-50%);z-index:8;display:flex;flex-direction:column;align-items:center;gap:.35rem;padding:.9rem 1.4rem;border-radius:18px;background:rgba(27,24,48,.94);border:2px solid #bcd2ff;box-shadow:0 12px 36px rgba(0,0,0,.55);text-align:center;max-width:min(92%,360px);animation:toastin .5s ease-out}
+.toast strong{font-size:1.1rem}
+.toast span{color:var(--muted);font-size:.85rem}
+.toast-btn{font-size:.9rem;margin-top:.3rem;padding:.35rem 1.1rem;border-radius:999px;border:2px solid var(--accent);background:var(--accent);color:var(--accent-ink);cursor:pointer}
+@keyframes toastin{from{opacity:0;transform:translate(-50%,-14px)}}
+/* drifting stars behind the page while the Lunar coin is equipped (tiles painted once; only a transform moves them) */
+.starfield{position:absolute;inset:0;z-index:1;overflow:hidden}
+.stars{position:absolute;left:0;right:0;top:0;height:calc(100% + var(--tile));background-repeat:repeat;will-change:transform;animation:drift 90s linear infinite}
+.stars.b{animation-duration:55s}
+.stars.c{animation-duration:34s,3s;animation-name:drift,twinkle;animation-timing-function:linear,ease-in-out;animation-iteration-count:infinite;animation-direction:normal,alternate}
+@keyframes drift{to{transform:translateY(calc(var(--tile) * -1))}}
+@keyframes twinkle{from{opacity:.55}to{opacity:1}}
+
+.moon-txt .short{display:none}
+@media (max-width:560px){.moon-txt .long{display:none}.moon-txt .short{display:inline}}

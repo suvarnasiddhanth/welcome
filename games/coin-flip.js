@@ -12,7 +12,8 @@ Arcade.register({
     let anims = [];                           // animations of the flight in progress
     let flight = null;                        // our own description of that flight (see stateAt)
     const wallet = Arcade.wallet, START_GOLD = wallet.START;   // the Gold balance lives in the wallet (shared with the shop)
-    const ESCAPE_REFUNDS_BET = false;         // true: a bet on a coin that leaves the atmosphere is returned instead of lost
+    const ESCAPE_JACKPOT_MULT = 10, ESCAPE_JACKPOT_CAP = 100;   // reaching space with a bet: the stake comes back, plus 10x the stake (at most +100 Gold)
+    let tossMoon = null;                      // Lunar coin: the moon phase this toss was thrown under (null if it isn't equipped)
     let gold = START_GOLD, betSide = null, betAmt = 1, activeBet = null;   // activeBet: the stake locked in for the toss in the air
     let shakePending = false;                 // Shake is saved as on but waiting for a tap (iPhones need one to allow motion)
     let escaped = false;                      // the coin has left the atmosphere and needs a reset
@@ -298,10 +299,18 @@ Arcade.register({
       history.push(isHeads ? 'h' : 't');
       let msg = isHeads ? 'Heads!' : 'Tails!';
       if (activeBet) {                                      // a win pays double the stake; a loss was already taken at the toss
-        if ((activeBet.side === 'h') === isHeads) { setGold(gold + activeBet.amt * 2); flashGold('up'); msg += ` Won ${fmt(activeBet.amt * 2)} Gold`; }
-        else msg += ` Lost ${fmt(activeBet.amt)} Gold`;
+        if ((activeBet.side === 'h') === isHeads) {
+          let pay = activeBet.amt * 2, note = '';
+          if (tossMoon === look.moon.FULL) {                // Lunar coin, full moon: triple instead of double, the extra capped
+            const extra = Math.min(activeBet.amt * (look.moon.MULT - 2), look.moon.BONUS_CAP);
+            pay += extra; note = ` · Full moon +${fmt(extra)}`;
+          }
+          setGold(gold + pay); flashGold('up'); msg += ` Won ${fmt(pay)} Gold${note}`;
+        } else msg += ` Lost ${fmt(activeBet.amt)} Gold`;
         activeBet = null; betSide = null;
       }
+      if (tossMoon !== null && look) look.moon.advance();   // every landed toss moves the moon on one phase
+      tossMoon = null;
       out.textContent = msg; renderBet();
       $('#h').textContent = heads; $('#t').textContent = tails;
       renderHistory();
@@ -366,27 +375,52 @@ Arcade.register({
       trailCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       return trailCtx;
     }
-    function clearTrail() { trailPts = []; if (trailCv) trailCanvas().clearRect(0, 0, trailCv.width, trailCv.height); }
+    let dust = [];                                          // Lunar coin: twinkling stars that drift off the coin
+    const DUST_MS = 900, STAR_COLORS = ['#ffffff', '#d6e6ff', '#ffe9b0'];
+    function drawStar(ctx, x, y, r) {                       // a four-pointed twinkle
+      ctx.beginPath(); ctx.moveTo(x, y - r);
+      ctx.quadraticCurveTo(x, y, x + r, y); ctx.quadraticCurveTo(x, y, x, y + r);
+      ctx.quadraticCurveTo(x, y, x - r, y); ctx.quadraticCurveTo(x, y, x, y - r); ctx.fill();
+    }
+    function clearTrail() { trailPts = []; dust = []; if (trailCv) trailCanvas().clearRect(0, 0, trailCv.width, trailCv.height); }
     function trailFrame(now) {
       trailRaf = 0;
       if (!trailOn()) { clearTrail(); return; }
       const live = flight && !flight.escape;
-      if (live) trailPts.push({ t: now, x: restX, y: restCY - stateAt(flight, curMs()).h - (window.scrollY - scroll0) });
+      const dusty = !!(look && look.moon.active);          // Lunar coin: stars instead of a plain streak
+      if (live) {
+        const y = restCY - stateAt(flight, curMs()).h - (window.scrollY - scroll0);
+        trailPts.push({ t: now, x: restX, y });
+        if (dusty && y > -size && dust.length < 160) {      // nothing to see above the window
+          for (let n = 0; n < 2; n++) dust.push({ t: now, x: restX + (Math.random() - 0.5) * size * 0.7, y: y + (Math.random() - 0.5) * size * 0.5,
+            vx: (Math.random() - 0.5) * 0.04, vy: (Math.random() - 0.3) * 0.05, r: 1.5 + Math.random() * size * 0.05, c: STAR_COLORS[(Math.random() * 3) | 0], p: Math.random() * 6.28 });
+        }
+      }
       while (trailPts.length && now - trailPts[0].t > TRAIL_MS) trailPts.shift();
+      while (dust.length && now - dust[0].t > DUST_MS) dust.shift();
 
       const ctx = trailCanvas();
       ctx.clearRect(0, 0, trailCv.width, trailCv.height);
       if (trailPts.length > 1) {
-        ctx.lineCap = 'round'; ctx.strokeStyle = look.sparks[0]; ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round'; ctx.strokeStyle = dusty ? '#bcd2ff' : look.sparks[0]; ctx.globalCompositeOperation = 'lighter';
         for (let i = 1; i < trailPts.length; i++) {
           const a = trailPts[i - 1], b = trailPts[i], f = 1 - (now - b.t) / TRAIL_MS;     // 1 = newest, 0 = about to vanish
           if (f <= 0 || (a.y < -size * 2 && b.y < -size * 2)) continue;                  // nothing to see above the window
-          ctx.globalAlpha = f * f * 0.5; ctx.lineWidth = size * (0.15 + 0.5 * f);
+          ctx.globalAlpha = f * f * (dusty ? 0.1 : 0.5); ctx.lineWidth = size * (dusty ? 0.06 + 0.16 * f : 0.15 + 0.5 * f);   // stardust: just a faint thread between the stars
           ctx.beginPath(); ctx.moveTo(a.x, Math.max(a.y, -5000)); ctx.lineTo(b.x, Math.max(b.y, -5000)); ctx.stroke();
         }
         ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
       }
-      if (live || trailPts.length) trailRaf = requestAnimationFrame(trailFrame);
+      if (dust.length) {                                    // the stars: they drift, shrink and twinkle as they fade
+        ctx.globalCompositeOperation = 'lighter';
+        for (const d of dust) {
+          const age = now - d.t, f = 1 - age / DUST_MS;
+          ctx.globalAlpha = Math.max(0, f) * (0.55 + 0.45 * Math.sin(now / 70 + d.p)); ctx.fillStyle = d.c;
+          drawStar(ctx, d.x + d.vx * age, d.y + d.vy * age, d.r * (0.5 + f * 0.9));
+        }
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      }
+      if (live || trailPts.length || dust.length) trailRaf = requestAnimationFrame(trailFrame);
     }
     const startTrail = () => { if (trailOn() && !trailRaf) trailRaf = requestAnimationFrame(trailFrame); };
 
@@ -440,6 +474,24 @@ Arcade.register({
 
     // Past 10 km the coin is thousands of screens above the window, so there is nothing to animate:
     // hide it, let the meter run on its own, and offer a Reset.
+    // A small banner over the empty stage (the coin is gone), with an optional button
+    let toastEl = null, toastTimer = 0;
+    function hideToast() { clearTimeout(toastTimer); if (toastEl) { toastEl.remove(); toastEl = null; } }
+    function showToast(title, detail, action) {
+      hideToast();
+      toastEl = document.createElement('div'); toastEl.className = 'toast'; toastEl.setAttribute('role', 'status');
+      const t = document.createElement('strong'); t.textContent = title; toastEl.append(t);
+      if (detail) { const d = document.createElement('span'); d.textContent = detail; toastEl.append(d); }
+      if (action) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'toast-btn'; b.textContent = action.label;
+        b.onclick = () => { action.run(); hideToast(); };
+        toastEl.append(b);
+      }
+      c.append(toastEl);
+      toastTimer = setTimeout(hideToast, 12000);
+    }
+
     function leaveAtmosphere(from) {
       escaped = true;
       clearFlight();
@@ -449,12 +501,17 @@ Arcade.register({
       out.textContent = 'Left the atmosphere!';
       hint.textContent = 'It is never coming back. Press Reset for a new coin.';
       btn.textContent = 'Reset'; btn.disabled = true;
-      if (activeBet) {
-        if (ESCAPE_REFUNDS_BET) { setGold(gold + activeBet.amt); flashGold('up'); hint.textContent = `Your ${fmt(activeBet.amt)} Gold bet was refunded. Press Reset for a new coin.`; }
-        else hint.textContent = `Your ${fmt(activeBet.amt)} Gold bet went with it. Press Reset for a new coin.`;
+      if (activeBet) {                                      // a bet on a coin that reaches space: the stake comes back, plus a capped jackpot
+        const bonus = Math.min(activeBet.amt * ESCAPE_JACKPOT_MULT, ESCAPE_JACKPOT_CAP);
+        setGold(gold + activeBet.amt + bonus); flashGold('up');
+        hint.textContent = `Bet returned, plus a ${fmt(bonus)} Gold space bonus. Press Reset for a new coin.`;
         activeBet = null;
       }
+      tossMoon = null;                                      // the coin never landed, so the moon doesn't move
       betSide = null; renderBet();
+      if (Arcade.shop && Arcade.shop.award('coin:lunar')) {   // the first trip to 10,000 km brings something back
+        showToast('You brought back a Lunar Coin', 'Find it in Customize, under Coin faces.', look && look.equipLunar ? { label: 'Equip now', run: () => look.equipLunar() } : null);
+      }
       later(() => { btn.disabled = false; }, 1500);          // brief delay so a held key can't reset it instantly
       if (!altRaf) altRaf = requestAnimationFrame(trackHeight);
     }
@@ -465,6 +522,7 @@ Arcade.register({
       alt.classList.remove('show'); altShown = false;
       toss.style.visibility = shadow.style.visibility = '';
       coin.style.transform = 'rotateX(0deg)';
+      hideToast(); tossMoon = null;
       betSide = null; activeBet = null; out.textContent = 'Ready when you are.';
       setBusy(false);
       if (pendingFit) { pendingFit = false; fit(); }
@@ -477,6 +535,7 @@ Arcade.register({
       setBusy(true); ricochets = 0;
       activeBet = betSide && gold >= 1 ? { side: betSide, amt: Math.min(betAmt, gold) } : null;
       if (activeBet) { setGold(gold - activeBet.amt); flashGold('down'); }
+      tossMoon = look && look.moon.active ? look.moon.phase : null;
       renderBet();
       out.textContent = '…';
       if (still) {                                          // reduced motion: skip the flight
@@ -604,7 +663,7 @@ Arcade.register({
     return () => {
       document.removeEventListener('touchstart', onTouchStart); document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('touchend', onTouchEnd); document.removeEventListener('touchcancel', onTouchEnd);
-      removeEventListener('devicemotion', onMotion); disarm(); clearTimeout(goldTimer); offWallet();
+      removeEventListener('devicemotion', onMotion); disarm(); clearTimeout(goldTimer); offWallet(); hideToast();
       if (window.visualViewport) visualViewport.removeEventListener('resize', onResize);
       root.classList.remove('coin-page', 'coin-lock', 'coin-compact', 'coin-tight', 'coin-tiny');
       if (cz) cz.destroy(); flightTimers.forEach(clearTimeout); removeEventListener('resize', onResize); ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(altRaf); cancelAnimationFrame(trailRaf); if (trailCv) trailCv.remove();

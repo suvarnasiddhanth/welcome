@@ -2,7 +2,7 @@
    Arcade.coins.attach(stage, customize) adds two sections to the Customize panel and
    returns { sparks } so the spark effects can match the coin's metal. */
 Arcade.coins = (() => {
-  const KEY = { trail: 'arcade.coin.trail', material: 'arcade.coin.material', faces: 'arcade.coin.faces', custom: 'arcade.coin.custom',
+  const KEY = { moon: 'arcade.coin.moon', trail: 'arcade.coin.trail', material: 'arcade.coin.material', faces: 'arcade.coin.faces', custom: 'arcade.coin.custom',
     size: 'arcade.coin.size', thick: 'arcade.coin.thickness', edge: 'arcade.coin.edge' };
   const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: choice won't persist */ } };
@@ -30,6 +30,64 @@ Arcade.coins = (() => {
     M('neon', 'Neon', ['#ffd0f5', '#ff4fd8', '#a1089b'], '#ff7be8', ['#ff6fe0', '#8a0885'], '#6b0667', '#ffffff',
       '0 0 10px #fff,0 0 4px #ffd0f5', 'rgba(255,255,255,.5)', 'rgba(80,0,70,.5)', '0 0 18px 2px rgba(255,79,216,.55)', ['#ff4fd8', '#ffd0f5']),
   ];
+
+  // ---- the Lunar coin: moon phases on heads, the far side on tails. Earned by reaching 10,000 km. ----
+  const MOON = { FULL: 4, MULT: 3, BONUS_CAP: 10,
+    PHASES: ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'] };
+  const LUNAR_KEY = 'coin:lunar';
+  const LUNAR_HINT = 'Reach 10,000 km: turn on Ricochet and keep knocking the coin higher, until it leaves the atmosphere.';
+  const LUNAR_RULE = `Full moon bonus: the moon changes phase with every toss, and every 8th toss is a full moon. A winning bet then pays triple instead of double (the extra is capped at +${MOON.BONUS_CAP} Gold).`;
+  const LUNAR_RGB = [138, 142, 158];                                    // silver-grey edge
+  const FULL_GLOW = '0 0 24px 5px rgba(205,222,255,.6)';
+
+  const rng = (seed) => () => {                                         // small seeded random numbers: the same craters every time
+    seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const svgUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  const PHASE_K = [0, 0.25, 0.5, 0.75, 1, 0.75, 0.5, 0.25];            // how much of the disc is lit, per phase
+
+  // The lit part of the moon: the bright limb plus the curved line between day and night (the terminator).
+  function litPath(i, c, R) {
+    if (i === 0) return '';
+    const k = PHASE_K[i], rx = R * Math.abs(1 - 2 * k);
+    return `M${c} ${c - R}A${R} ${R} 0 0 1 ${c} ${c + R}A${rx} ${R} 0 0 ${k > 0.5 ? 1 : 0} ${c} ${c - R}Z`;
+  }
+  function moonTexture(near, R) {                                       // craters, plus dark "seas" on the near side
+    const r = rng(near ? 7 : 21), seas = near
+      ? [[-22, -28, 30, 22, -20], [16, -34, 22, 16, 10], [-34, 4, 24, 18, 0], [10, 6, 34, 24, 15], [34, -8, 16, 12, 0], [-6, 34, 26, 15, -10]]
+      : [[28, -14, 13, 10, 0], [-26, 26, 9, 7, 0]];
+    let m = seas.map(([x, y, rx, ry, rot]) => `<ellipse cx="${128 + x}" cy="${128 + y}" rx="${rx}" ry="${ry}" transform="rotate(${rot} ${128 + x} ${128 + y})" fill="${near ? '#76736e' : '#2c2d38'}" opacity="${near ? 0.55 : 0.6}" filter="url(#soft)"/>`).join('');
+    for (let n = near ? 16 : 36; n > 0; n--) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * (R - 8), cr = 2 + r() * (near ? 7 : 6);
+      const x = (128 + Math.cos(a) * d).toFixed(1), y = (128 + Math.sin(a) * d).toFixed(1);
+      m += `<circle cx="${x}" cy="${y}" r="${cr.toFixed(1)}" fill="#000" opacity=".16"/><circle cx="${(x - 0.8).toFixed(1)}" cy="${(y - 0.8).toFixed(1)}" r="${cr.toFixed(1)}" fill="none" stroke="#fff" stroke-opacity="${near ? 0.35 : 0.22}"/>`;
+    }
+    return m;
+  }
+  // phase 0..7 for heads, or null for the far side on tails. bare: just the moon (for small icons).
+  function moonSvg(phase, bare) {
+    const R = 84, near = phase !== null, p = near ? phase : 4, r = rng(99);
+    let stars = '';
+    if (!bare) for (let n = 0; n < 34; n++) { const a = r() * 6.283, d = 94 + r() * 14; stars += `<circle cx="${(128 + Math.cos(a) * d).toFixed(1)}" cy="${(128 + Math.sin(a) * d).toFixed(1)}" r="${(0.4 + r() * 1.1).toFixed(2)}" fill="#fff" opacity="${(0.4 + r() * 0.6).toFixed(2)}"/>`; }
+    const mirror = p > 4 ? ' transform="translate(256 0) scale(-1 1)"' : '';       // waning phases are lit on the left
+    const tex = moonTexture(near, R);
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs>
+      <radialGradient id="sp" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="#1b2140"/><stop offset="1" stop-color="#05060d"/></radialGradient>
+      <radialGradient id="lg" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="${near ? '#f4f2ec' : '#a9aab6'}"/><stop offset="1" stop-color="${near ? '#b9b5aa' : '#464857'}"/></radialGradient>
+      <radialGradient id="sh" cx=".5" cy=".5" r=".5"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${near ? '.5' : '.78'}"/></radialGradient>
+      <filter id="soft"><feGaussianBlur stdDeviation="3"/></filter>
+      <clipPath id="disc"><circle cx="128" cy="128" r="${R}"/></clipPath>
+      <clipPath id="litc"><path d="${litPath(p, 128, R)}"${mirror}/></clipPath></defs>
+      ${bare ? '' : `<rect width="256" height="256" fill="url(#sp)"/>${stars}<circle cx="128" cy="128" r="118" fill="none" stroke="#c9d3ea" stroke-opacity=".55" stroke-width="3"/><circle cx="128" cy="128" r="111" fill="none" stroke="#c9d3ea" stroke-opacity=".2"/>`}
+      <g clip-path="url(#disc)"><circle cx="128" cy="128" r="${R}" fill="#14172a"/><g opacity=".12">${tex}</g>
+        <g clip-path="url(#litc)"><circle cx="128" cy="128" r="${R}" fill="url(#lg)"/>${tex}</g>
+        <circle cx="128" cy="128" r="${R}" fill="url(#sh)"/></g></svg>`;
+  }
+  const artCache = {};
+  const moonFaceUrl = (phase) => artCache['p' + phase] || (artCache['p' + phase] = svgUrl(moonSvg(phase, false)));
+  const moonIconUrl = (phase) => artCache['i' + phase] || (artCache['i' + phase] = svgUrl(moonSvg(phase, true)));
+  const farSideUrl = () => artCache.far || (artCache.far = svgUrl(moonSvg(null, false)));
 
   // ---- face symbols ----
   const SYMBOLS = [['H', 'T'], ['★', '☾'], ['♛', '⚓'], ['🙂', '🙃'], ['☀️', '🌙']];
@@ -139,13 +197,13 @@ Arcade.coins = (() => {
       curMat = m; paint(); mats.mark(m);
       if (save) write(KEY.material, m.id);
     }
-    function setPhoto(rgb, img) {
+    function setPhoto(rgb, img, glow) {
       photoImg = rgb ? img : null;
       if (!rgb) photo = null;
       else {
         const k = (f) => 'rgb(' + rgb.map((v) => Math.min(255, Math.round(v * f))).join(',') + ')';
         photo = {
-          vars: { '--cn-1': k(1.6), '--cn-3': k(0.8), '--cn-e1': k(1.25), '--cn-e2': k(0.55), '--cn-eb': k(0.35), '--cn-glow': NO_GLOW },
+          vars: { '--cn-1': k(1.6), '--cn-3': k(0.8), '--cn-e1': k(1.25), '--cn-e2': k(0.55), '--cn-eb': k(0.35), '--cn-glow': glow || NO_GLOW },
           sparks: [k(2.6), k(3.4)],
         };
       }
@@ -181,13 +239,78 @@ Arcade.coins = (() => {
     cz.add('Coin faces', holder);
 
     let faces = null, items = [], current = null;
+
+    // ---- the Lunar coin (earned by reaching 10,000 km) ----
+    shop.special(LUNAR_KEY, { label: '???', tag: '10,000 km', hint: LUNAR_HINT });
+    let phase = parseInt(read(KEY.moon), 10);
+    if (!(phase >= 0 && phase <= 7)) phase = 2;                       // a new player starts two tosses from a full moon
+    let lunarOn = false, lunarTile = null;
+
+    const hud = document.createElement('button');                      // phase + countdown, with the rule on hover / tap
+    hud.type = 'button'; hud.className = 'moon-hud'; hud.hidden = true;
+    const hudIco = document.createElement('img'), hudTxt = span('moon-txt'), hudTip = span('moon-tip');
+    hudIco.className = 'moon-ico'; hudIco.alt = ''; hudTip.setAttribute('role', 'tooltip');
+    hud.append(hudIco, hudTxt, hudTip);
+    hud.onclick = () => hud.classList.toggle('open');
+    stage.append(hud);
+
+    const tip = document.createElement('p');                           // rule / hint shown while hovering the Lunar tile
+    tip.className = 'cn-tip'; holder.append(tip);
+    const lunarTipText = () => (shop.isUnlocked(LUNAR_KEY) ? LUNAR_RULE : LUNAR_HINT);
+    function showTip(hover) { tip.textContent = hover || (current && current.kind === 'lunar') ? lunarTipText() : ''; }
+
+    function renderMoon() {
+      const toFull = (MOON.FULL - phase + 8) % 8;
+      hudIco.src = moonIconUrl(phase);
+      const long = toFull === 0 ? 'Full moon: bonus toss!' : toFull === 1 ? 'Full moon next toss' : `Full moon in ${toFull} tosses`;
+      const short = toFull === 0 ? 'Full moon!' : toFull === 1 ? 'Full next' : `Full in ${toFull}`;       // small screens: keep clear of the coin
+      hudTxt.innerHTML = `<span class="long">${long}</span><span class="short">${short}</span>`;
+      hudTip.textContent = `${MOON.PHASES[phase]}. ${LUNAR_RULE}`;
+      hud.setAttribute('aria-label', `${MOON.PHASES[phase]}. ${long}`);
+      if (lunarTile) updateLunarTile();
+    }
+    function updateLunarTile() {                                       // a mystery tile until earned, then the live moon
+      const got = shop.isUnlocked(LUNAR_KEY);
+      lunarTile.thumb.classList.toggle('mystery', !got);
+      lunarTile.thumb.replaceChildren();
+      if (got) { const im = new Image(); im.src = moonFaceUrl(phase); im.alt = ''; lunarTile.thumb.append(im); } else lunarTile.thumb.textContent = '?';
+      lunarTile.name.textContent = got ? 'Lunar Coin' : '???';
+    }
+    function applyLunarArt() {
+      stage.style.setProperty('--cn-img-h', `url("${moonFaceUrl(phase)}")`);
+      stage.style.setProperty('--cn-img-t', `url("${farSideUrl()}")`);
+      stage.style.setProperty('--cn-fit-h', '100% 100%'); stage.style.setProperty('--cn-fit-t', '100% 100%');
+      coinEl.classList.add('img', 'photo'); coinEl.classList.remove('sil');
+      setPhoto(LUNAR_RGB, null, phase === MOON.FULL ? FULL_GLOW : null);      // the coin glows on a full moon
+    }
+    function setLunar(on) {
+      if (on === lunarOn) return;
+      lunarOn = on; hud.hidden = !on; hud.classList.remove('open');
+      if (window.Arcade && Arcade.backgrounds) Arcade.backgrounds.setStars(on);   // starfield behind the page
+      if (on) renderMoon();
+    }
+    // what the game reads: is the Lunar coin in play, and which phase is the next toss?
+    const moon = {
+      FULL: MOON.FULL, MULT: MOON.MULT, BONUS_CAP: MOON.BONUS_CAP,
+      get active() { return lunarOn; },
+      get phase() { return phase; },
+      advance() {                                                      // call once after every landed toss
+        phase = (phase + 1) % 8; write(KEY.moon, String(phase));
+        if (lunarOn) applyLunarArt();
+        renderMoon();
+      },
+    };
+    cz.onDestroy(() => { hud.remove(); if (window.Arcade && Arcade.backgrounds) Arcade.backgrounds.setStars(false); });
     function glyph(el, text) { el.textContent = text; el.style.setProperty('--cn-gk', scale(chars(text).length)); }
     function showText(h, t) { coinEl.classList.remove('img', 'photo', 'sil'); setPhoto(null); glyph(glyphH, h || 'H'); glyph(glyphT, t || 'T'); }
 
     function setFaces(item, save) {
       current = item; faces.mark(item); row.hidden = item.kind !== 'custom';
       if (save) write(KEY.faces, item.id);
-      if (item.kind === 'sym') showText(item.h, item.t);
+      if (item.kind !== 'lunar') setLunar(false);
+      showTip(false);
+      if (item.kind === 'lunar') { setLunar(true); applyLunarArt(); }
+      else if (item.kind === 'sym') showText(item.h, item.t);
       else if (item.kind === 'custom') showText(custom[0], custom[1]);
       else {                                           // image coin: preload both faces, then swap
         Promise.all([loadImg(item.heads), loadImg(item.tails)]).then(([ih, it]) => {
@@ -211,22 +334,35 @@ Arcade.coins = (() => {
         .concat(coins.map((c) => ({
           id: 'img:' + c.id, kind: 'img', coin: c.id, label: pretty(c.id), price: c.price,
           heads: 'coins/' + encodeURIComponent(c.heads), tails: 'coins/' + encodeURIComponent(c.tails),
-        })));
+        })))
+        .concat([{ id: 'lunar', kind: 'lunar', get label() { return shop.isUnlocked(LUNAR_KEY) ? 'Lunar Coin' : '???'; } }]);
       items.forEach((it) => { if (it.kind === 'img') shop.hint('coin:' + it.coin, it.price); });
       faces = radios('Coin faces', items, (b, it) => {
         const thumb = span('face-thumb');
         if (it.kind === 'sym') thumb.textContent = it.h + ' ' + it.t;
         else if (it.kind === 'custom') thumb.textContent = '✎';
+        else if (it.kind === 'lunar') { lunarTile = { thumb, name: null, btn: b }; }
         else for (const src of [it.heads, it.tails]) { const im = new Image(); im.src = src; im.alt = ''; im.loading = 'lazy'; im.decoding = 'async'; thumb.append(im); }
-        b.append(thumb, span('bg-name', it.label));
-      }, { cz, key: (it) => (it.kind === 'img' ? 'coin:' + it.coin : null) });     // only image coins are for sale
+        const nameEl = span('bg-name', it.label);
+        b.append(thumb, nameEl);
+        if (it.kind === 'lunar') { lunarTile.name = nameEl; updateLunarTile(); }
+      }, { cz, key: (it) => (it.kind === 'img' ? 'coin:' + it.coin : it.kind === 'lunar' ? LUNAR_KEY : null) });   // image coins are for sale; the Lunar coin is earned
       faces.onPick(setFaces);
       holder.prepend(faces.el);
+      const lb = lunarTile.btn;                                                    // hover / focus shows the rule (or the hint while locked)
+      lb.addEventListener('mouseenter', () => showTip(true)); lb.addEventListener('focus', () => showTip(true));
+      lb.addEventListener('mouseleave', () => showTip(false)); lb.addEventListener('blur', () => showTip(false));
       setFaces(items[0], false);
       const it = items.find((x) => x.id === read(KEY.faces));                       // the saved coin, if it is unlocked
       if (it && it !== current && faces.unlocked(it)) setFaces(it, false);
-      cz.onDestroy(shop.onChange(() => { faces.refresh(); if (!faces.unlocked(current)) setFaces(items[0], true); }));
+      cz.onDestroy(shop.onChange(() => { faces.refresh(); updateLunarTile(); showTip(false); if (!faces.unlocked(current)) setFaces(items[0], true); }));
     });
+
+    function equipLunar() {                                                         // used by the "you brought back a Lunar Coin" toast
+      const it = items.find((x) => x.kind === 'lunar');
+      if (!it || !shop.isUnlocked(LUNAR_KEY)) return false;
+      setFaces(it, true); return true;
+    }
 
     // ---- shape: size, thickness, edge style ----
     const DEFAULT = { size: 1, thick: 1, edge: 'smooth' };
@@ -389,8 +525,8 @@ Arcade.coins = (() => {
     cb.onchange = () => { trail = cb.checked; write(KEY.trail, trail ? '1' : '0'); };
     cz.add('Coin effects', sw);
 
-    return { get sparks() { return photo ? photo.sparks : curMat.sparks; }, get sizeScale() { return shape.size; }, get trail() { return trail; } };
+    return { get sparks() { return photo ? photo.sparks : curMat.sparks; }, get sizeScale() { return shape.size; }, get trail() { return trail; }, moon, equipLunar };
   }
 
-  return { attach };
+  return { attach, MOON, art: { moonFaceUrl, moonIconUrl, farSideUrl } };
 })();

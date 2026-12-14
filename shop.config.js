@@ -12,7 +12,8 @@
 
    Which price wins: this file, then the file name, then the default for that kind of item
    (see DEFAULT_PRICE in customize.js: backgrounds 20 Gold, image coins 30, metals 25).
-   Always free: the Default background, the Gold metal, the symbol faces, and the edge and shape controls. */
+   Always free: the Default background, the Gold metal, the symbol faces, and the edge and shape controls.
+   Earn-only (can't be bought): the Lunar Coin, which a player brings back by reaching 10,000 km. */
 window.ARCADE_SHOP = {
   free: [],
   price: {
