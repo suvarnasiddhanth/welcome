@@ -26,7 +26,7 @@ Arcade.wallet = (() => {
 Arcade.shop = (() => {
   const KEY = 'arcade.unlocked';
   // Keys: bg:<file name>, coin:<coin name>, mat:<metal id>. Anything not priced in shop.config.js costs this much:
-  const DEFAULT_PRICE = { bg: 20, coin: 30, mat: 25 };
+  const DEFAULT_PRICE = { bg: 100, coin: 50, mat: 25 };
   const ALWAYS_FREE = new Set(['bg:default', 'mat:gold']);          // what every player starts with
   const special = {};                                               // earn-only items: key -> { label, tag, hint } (see shop.special)
   let cfg = { free: [], price: {} };

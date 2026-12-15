@@ -32,7 +32,7 @@ Arcade.coins = (() => {
   ];
 
   // ---- the Lunar coin: moon phases on heads, the far side on tails. Earned by reaching 10,000 km. ----
-  const MOON = { FULL: 4, MULT: 3, BONUS_CAP: 10,
+  const MOON = { FULL: 4, MULT: 3, BONUS_CAP: 10000,
     PHASES: ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'] };
   const LUNAR_KEY = 'coin:lunar';
   const LUNAR_HINT = 'Reach 10,000 km: turn on Ricochet and keep knocking the coin higher, until it leaves the atmosphere.';
