@@ -2,7 +2,7 @@
    Arcade.coins.attach(stage, customize) adds two sections to the Customize panel and
    returns { sparks } so the spark effects can match the coin's metal. */
 Arcade.coins = (() => {
-  const KEY = { moon: 'arcade.coin.moon', trail: 'arcade.coin.trail', material: 'arcade.coin.material', faces: 'arcade.coin.faces', custom: 'arcade.coin.custom',
+  const KEY = { streak: 'arcade.coin.streak', moon: 'arcade.coin.moon', trail: 'arcade.coin.trail', material: 'arcade.coin.material', faces: 'arcade.coin.faces', custom: 'arcade.coin.custom',
     size: 'arcade.coin.size', thick: 'arcade.coin.thickness', edge: 'arcade.coin.edge' };
   const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked: choice won't persist */ } };
@@ -32,7 +32,7 @@ Arcade.coins = (() => {
   ];
 
   // ---- the Lunar coin: moon phases on heads, the far side on tails. Earned by reaching 10,000 km. ----
-  const MOON = { FULL: 4, MULT: 3, BONUS_CAP: 10000,
+  const MOON = { FULL: 4, MULT: 3, BONUS_CAP: 10,
     PHASES: ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'] };
   const LUNAR_KEY = 'coin:lunar';
   const LUNAR_HINT = 'Reach 10,000 km: turn on Ricochet and keep knocking the coin higher, until it leaves the atmosphere.';
@@ -84,10 +84,46 @@ Arcade.coins = (() => {
         <g clip-path="url(#litc)"><circle cx="128" cy="128" r="${R}" fill="url(#lg)"/>${tex}</g>
         <circle cx="128" cy="128" r="${R}" fill="url(#sh)"/></g></svg>`;
   }
+  // ---- the Diamond coin: a gem on both sides ("100%" carved on tails). Earned by owning every other coin. ----
+  const DIAMOND_KEY = 'coin:diamond';
+  const DIAMOND = { CAP: 8 };                                           // the next win can pay up to x8
+  const DIAMOND_RULE = `Hot streak: every winning bet in a row raises the next payout by one multiple (×2, ×3, ×4 … up to ×${DIAMOND.CAP}). A loss resets it, and tosses without a bet don't count.`;
+  const DIAMOND_RGB = [160, 205, 235];                                  // icy edge
+  const DIAMOND_GLOW = '0 0 20px 3px rgba(170,230,255,.5)';
+
+  const spark4 = (x, y, r) => `<path d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z" fill="#fff"/>`;
+  function gemSvg(side, bare) {                                         // side: 'heads' or 'tails'; bare: just the gem (small icons)
+    const P = { A: [38, 100], E: [98, 100], M: [128, 100], F: [158, 100], D: [218, 100], B: [76, 64], G: [128, 64], C: [180, 64], K: [128, 208] };
+    const poly = (keys, fill) => `<polygon points="${keys.map((k) => P[k].join(',')).join(' ')}" fill="${fill}" stroke="#fff" stroke-opacity=".85" stroke-width="1.6" stroke-linejoin="round"/>`;
+    const facets = [['A', 'B', 'E', '#c4f0ff'], ['B', 'G', 'M', 'E', '#f6fdff'], ['G', 'C', 'F', 'M', '#d8f5ff'], ['C', 'D', 'F', '#8fd0f0'],
+      ['A', 'E', 'K', '#7cc4ea'], ['E', 'M', 'K', '#c2eafc'], ['M', 'F', 'K', '#5aa8dd'], ['F', 'D', 'K', '#3d86c6']]
+      .map((f) => poly(f.slice(0, -1), f[f.length - 1])).join('');
+    const stroke = (d, w) => `<path d="${d}" fill="none" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    // "100%" drawn as strokes (so it doesn't depend on any font), carved: a light edge under a dark groove
+    const digits = stroke('M5 10L12 3V32', 5) + stroke('M28 2H38A8 8 0 0 1 46 10V24A8 8 0 0 1 38 32H28A8 8 0 0 1 20 24V10A8 8 0 0 1 28 2Z', 5)
+      + `<g transform="translate(26 0)">${stroke('M28 2H38A8 8 0 0 1 46 10V24A8 8 0 0 1 38 32H28A8 8 0 0 1 20 24V10A8 8 0 0 1 28 2Z', 5)}</g>`
+      + `<g transform="translate(26 0)">${stroke('M92 3L68 31', 5)}<circle cx="71" cy="9" r="4.5" fill="none" stroke-width="5"/><circle cx="90" cy="26" r="4.5" fill="none" stroke-width="5"/></g>`;
+    const carved = side === 'tails'
+      ? `<g transform="translate(76 106) scale(.98)"><g stroke="#fff" stroke-opacity=".75" transform="translate(1.4 1.6)">${digits}</g><g stroke="#123a5c" stroke-opacity=".92">${digits}</g></g>` : '';
+    const gem = `<g transform="translate(0 -8)">${facets}${carved}
+      <polygon points="78,66 128,66 100,98 56,98" fill="#fff" opacity=".28"/>
+      ${spark4(188, 70, 17)}${spark4(66, 156, 9)}${spark4(204, 156, 7)}${spark4(96, 56, 6)}${spark4(150, 226, 8)}</g>`;
+    if (bare) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 40 216 190">${gem}</svg>`;
+    const r = rng(5); let stars = '';
+    for (let n = 0; n < 30; n++) { const a = r() * 6.283, d = 100 + r() * 11; stars += `<circle cx="${(128 + Math.cos(a) * d).toFixed(1)}" cy="${(128 + Math.sin(a) * d).toFixed(1)}" r="${(0.4 + r() * 1.1).toFixed(2)}" fill="#fff" opacity="${(0.4 + r() * 0.6).toFixed(2)}"/>`; }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs>
+      <radialGradient id="bg" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="#14507d"/><stop offset="1" stop-color="#04121f"/></radialGradient>
+      <radialGradient id="aura" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#bfeaff" stop-opacity=".55"/><stop offset="1" stop-color="#bfeaff" stop-opacity="0"/></radialGradient></defs>
+      <rect width="256" height="256" fill="url(#bg)"/>${stars}<circle cx="128" cy="128" r="118" fill="none" stroke="#bfeaff" stroke-opacity=".6" stroke-width="3"/>
+      <circle cx="128" cy="128" r="111" fill="none" stroke="#bfeaff" stroke-opacity=".22"/><circle cx="128" cy="128" r="100" fill="url(#aura)"/>${gem}</svg>`;
+  }
+
   const artCache = {};
   const moonFaceUrl = (phase) => artCache['p' + phase] || (artCache['p' + phase] = svgUrl(moonSvg(phase, false)));
   const moonIconUrl = (phase) => artCache['i' + phase] || (artCache['i' + phase] = svgUrl(moonSvg(phase, true)));
   const farSideUrl = () => artCache.far || (artCache.far = svgUrl(moonSvg(null, false)));
+  const gemFaceUrl = (side) => artCache['g' + side] || (artCache['g' + side] = svgUrl(gemSvg(side, false)));
+  const gemIconUrl = () => artCache.gi || (artCache.gi = svgUrl(gemSvg('heads', true)));
 
   // ---- face symbols ----
   const SYMBOLS = [['H', 'T'], ['★', '☾'], ['♛', '⚓'], ['🙂', '🙃'], ['☀️', '🌙']];
@@ -171,8 +207,8 @@ Arcade.coins = (() => {
   }
   const span = (cls, text) => { const s = document.createElement('span'); s.className = cls; if (text != null) s.textContent = text; return s; };
 
-  function attach(stage, cz) {
-    const shop = Arcade.shop;
+  function attach(stage, cz, opts = {}) {
+    const shop = Arcade.shop, notify = opts.notify || (() => {});
     const coinEl = stage.querySelector('.coin');
     const glyphH = stage.querySelector('.face.front .rim span'), glyphT = stage.querySelector('.face.back .rim span');
     let curMat = MATERIALS[0], photo = null, photoImg = null;           // photo: colours taken from an image coin's own rim
@@ -244,20 +280,40 @@ Arcade.coins = (() => {
     shop.special(LUNAR_KEY, { label: '???', tag: '10,000 km', hint: LUNAR_HINT });
     let phase = parseInt(read(KEY.moon), 10);
     if (!(phase >= 0 && phase <= 7)) phase = 2;                       // a new player starts two tosses from a full moon
-    let lunarOn = false, lunarTile = null;
+    let lunarOn = false, diamondOn = false;
+    const tiles = {};                                                   // the picker tiles of the earn-only coins, by kind
+    let streak = parseInt(read(KEY.streak), 10);
+    if (!(streak >= 0 && streak < 1000)) streak = 0;
 
-    const hud = document.createElement('button');                      // phase + countdown, with the rule on hover / tap
-    hud.type = 'button'; hud.className = 'moon-hud'; hud.hidden = true;
-    const hudIco = document.createElement('img'), hudTxt = span('moon-txt'), hudTip = span('moon-tip');
-    hudIco.className = 'moon-ico'; hudIco.alt = ''; hudTip.setAttribute('role', 'tooltip');
-    hud.append(hudIco, hudTxt, hudTip);
-    hud.onclick = () => hud.classList.toggle('open');
-    stage.append(hud);
+    function makeHud() {                                                // a small pill with an icon, a line of text, and the rule on hover / tap
+      const el = document.createElement('button');
+      el.type = 'button'; el.className = 'moon-hud'; el.hidden = true;
+      const ico = document.createElement('img'), txt = span('moon-txt'), tp = span('moon-tip');
+      ico.className = 'moon-ico'; ico.alt = ''; tp.setAttribute('role', 'tooltip');
+      el.append(ico, txt, tp);
+      el.onclick = () => el.classList.toggle('open');
+      stage.append(el);
+      return { el, ico, txt, tip: tp };
+    }
+    const moonHud = makeHud(), streakHud = makeHud();
+    const hud = moonHud.el, hudIco = moonHud.ico, hudTxt = moonHud.txt, hudTip = moonHud.tip;
 
     const tip = document.createElement('p');                           // rule / hint shown while hovering the Lunar tile
     tip.className = 'cn-tip'; holder.append(tip);
-    const lunarTipText = () => (shop.isUnlocked(LUNAR_KEY) ? LUNAR_RULE : LUNAR_HINT);
-    function showTip(hover) { tip.textContent = hover || (current && current.kind === 'lunar') ? lunarTipText() : ''; }
+    // what each earn-only coin shows: its name, the live art for its tile, and the text for hover (rule once earned, hint before)
+    const coinProgress = () => {                                         // how many of the other coins you own
+      const keys = items.filter((x) => x.kind === 'img').map((x) => 'coin:' + x.coin).concat([LUNAR_KEY]);
+      return items.length ? { have: keys.filter((k) => shop.isUnlocked(k)).length, total: keys.length } : { have: 0, total: 0 };
+    };
+    const SPECIAL = {
+      lunar: { key: LUNAR_KEY, name: 'Lunar Coin', art: () => moonFaceUrl(phase), text: () => (shop.isUnlocked(LUNAR_KEY) ? LUNAR_RULE : LUNAR_HINT) },
+      diamond: { key: DIAMOND_KEY, name: 'Diamond Coin', art: () => gemFaceUrl('heads'),
+        text: () => (shop.isUnlocked(DIAMOND_KEY) ? DIAMOND_RULE : diamondHint()) },
+    };
+    const diamondHint = () => { const p = coinProgress(); return `Own every other coin${p.total ? ` (${p.have} of ${p.total} so far)` : ''}: buy all the image coins, and bring back the Lunar Coin.`; };
+    shop.special(DIAMOND_KEY, { label: '???', get tag() { const p = coinProgress(); return p.total ? `${p.have}/${p.total}` : 'all coins'; }, get hint() { return diamondHint(); } });
+    // hover or focus on a tile shows its text; otherwise the equipped earn-only coin's rule stays visible
+    function showTip(kind) { const k = kind || (current && SPECIAL[current.kind] ? current.kind : null); tip.textContent = k ? SPECIAL[k].text() : ''; }
 
     function renderMoon() {
       const toFull = (MOON.FULL - phase + 8) % 8;
@@ -267,15 +323,17 @@ Arcade.coins = (() => {
       hudTxt.innerHTML = `<span class="long">${long}</span><span class="short">${short}</span>`;
       hudTip.textContent = `${MOON.PHASES[phase]}. ${LUNAR_RULE}`;
       hud.setAttribute('aria-label', `${MOON.PHASES[phase]}. ${long}`);
-      if (lunarTile) updateLunarTile();
+      updateTile('lunar');
     }
-    function updateLunarTile() {                                       // a mystery tile until earned, then the live moon
-      const got = shop.isUnlocked(LUNAR_KEY);
-      lunarTile.thumb.classList.toggle('mystery', !got);
-      lunarTile.thumb.replaceChildren();
-      if (got) { const im = new Image(); im.src = moonFaceUrl(phase); im.alt = ''; lunarTile.thumb.append(im); } else lunarTile.thumb.textContent = '?';
-      lunarTile.name.textContent = got ? 'Lunar Coin' : '???';
+    function updateTile(kind) {                                          // a mystery tile until earned, then the coin itself
+      const t = tiles[kind]; if (!t) return;
+      const got = shop.isUnlocked(SPECIAL[kind].key);
+      t.thumb.classList.toggle('mystery', !got);
+      t.thumb.replaceChildren();
+      if (got) { const im = new Image(); im.src = SPECIAL[kind].art(); im.alt = ''; t.thumb.append(im); } else t.thumb.textContent = '?';
+      t.name.textContent = got ? SPECIAL[kind].name : '???';
     }
+    const updateTiles = () => Object.keys(tiles).forEach(updateTile);
     function applyLunarArt() {
       stage.style.setProperty('--cn-img-h', `url("${moonFaceUrl(phase)}")`);
       stage.style.setProperty('--cn-img-t', `url("${farSideUrl()}")`);
@@ -289,6 +347,42 @@ Arcade.coins = (() => {
       if (window.Arcade && Arcade.backgrounds) Arcade.backgrounds.setStars(on);   // starfield behind the page
       if (on) renderMoon();
     }
+    function renderStreak() {
+      const next = Math.min(2 + streak, DIAMOND.CAP);
+      streakHud.ico.src = gemIconUrl();
+      streakHud.txt.innerHTML = `<span class="long">Streak ${streak} · next win ×${next}</span><span class="short">×${next} next</span>`;
+      streakHud.tip.textContent = DIAMOND_RULE;
+      streakHud.el.setAttribute('aria-label', `Win streak ${streak}. Next win pays ×${next}.`);
+    }
+    function applyDiamondArt() {
+      stage.style.setProperty('--cn-img-h', `url("${gemFaceUrl('heads')}")`);
+      stage.style.setProperty('--cn-img-t', `url("${gemFaceUrl('tails')}")`);
+      stage.style.setProperty('--cn-fit-h', '100% 100%'); stage.style.setProperty('--cn-fit-t', '100% 100%');
+      coinEl.classList.add('img', 'photo'); coinEl.classList.remove('sil');
+      setPhoto(DIAMOND_RGB, null, DIAMOND_GLOW);
+    }
+    function setDiamond(on) {
+      if (on === diamondOn) return;
+      diamondOn = on; streakHud.el.hidden = !on; streakHud.el.classList.remove('open');
+      coinEl.classList.toggle('holo', on);                               // the holographic foil + glints (CSS)
+      if (on) renderStreak();
+    }
+    // the foil sweep and the glints live on each face and are shown only while the Diamond coin is equipped
+    stage.querySelectorAll('.face').forEach((f) => f.insertAdjacentHTML('beforeend', '<i class="foil"></i><i class="glint g1"></i><i class="glint g2"></i><i class="glint g3"></i><i class="glint g4"></i><i class="glint g5"></i>'));
+    const diamond = {
+      CAP: DIAMOND.CAP,
+      get active() { return diamondOn; },
+      get streak() { return streak; },
+      win() { streak++; write(KEY.streak, String(streak)); renderStreak(); },     // a winning bet
+      lose() { streak = 0; write(KEY.streak, String(streak)); renderStreak(); },  // a losing bet
+    };
+    // all other coins owned: the Diamond coin is yours
+    function checkDiamond() {
+      const p = coinProgress();
+      if (shop.isUnlocked(DIAMOND_KEY) || !p.total || p.have < p.total) return;
+      if (shop.award(DIAMOND_KEY)) notify('You unlocked the Diamond Coin', 'You own every coin.', { label: 'Equip now', run: () => equipSpecial('diamond') });
+    }
+
     // what the game reads: is the Lunar coin in play, and which phase is the next toss?
     const moon = {
       FULL: MOON.FULL, MULT: MOON.MULT, BONUS_CAP: MOON.BONUS_CAP,
@@ -300,7 +394,7 @@ Arcade.coins = (() => {
         renderMoon();
       },
     };
-    cz.onDestroy(() => { hud.remove(); if (window.Arcade && Arcade.backgrounds) Arcade.backgrounds.setStars(false); });
+    cz.onDestroy(() => { hud.remove(); streakHud.el.remove(); if (window.Arcade && Arcade.backgrounds) Arcade.backgrounds.setStars(false); });
     function glyph(el, text) { el.textContent = text; el.style.setProperty('--cn-gk', scale(chars(text).length)); }
     function showText(h, t) { coinEl.classList.remove('img', 'photo', 'sil'); setPhoto(null); glyph(glyphH, h || 'H'); glyph(glyphT, t || 'T'); }
 
@@ -308,8 +402,10 @@ Arcade.coins = (() => {
       current = item; faces.mark(item); row.hidden = item.kind !== 'custom';
       if (save) write(KEY.faces, item.id);
       if (item.kind !== 'lunar') setLunar(false);
-      showTip(false);
+      if (item.kind !== 'diamond') setDiamond(false);
+      showTip(null);
       if (item.kind === 'lunar') { setLunar(true); applyLunarArt(); }
+      else if (item.kind === 'diamond') { setDiamond(true); applyDiamondArt(); }
       else if (item.kind === 'sym') showText(item.h, item.t);
       else if (item.kind === 'custom') showText(custom[0], custom[1]);
       else {                                           // image coin: preload both faces, then swap
@@ -335,32 +431,35 @@ Arcade.coins = (() => {
           id: 'img:' + c.id, kind: 'img', coin: c.id, label: pretty(c.id), price: c.price,
           heads: 'coins/' + encodeURIComponent(c.heads), tails: 'coins/' + encodeURIComponent(c.tails),
         })))
-        .concat([{ id: 'lunar', kind: 'lunar', get label() { return shop.isUnlocked(LUNAR_KEY) ? 'Lunar Coin' : '???'; } }]);
+        .concat(Object.keys(SPECIAL).map((kind) => ({ id: kind, kind, get label() { return shop.isUnlocked(SPECIAL[kind].key) ? SPECIAL[kind].name : '???'; } })));
       items.forEach((it) => { if (it.kind === 'img') shop.hint('coin:' + it.coin, it.price); });
       faces = radios('Coin faces', items, (b, it) => {
         const thumb = span('face-thumb');
         if (it.kind === 'sym') thumb.textContent = it.h + ' ' + it.t;
         else if (it.kind === 'custom') thumb.textContent = '✎';
-        else if (it.kind === 'lunar') { lunarTile = { thumb, name: null, btn: b }; }
+        else if (SPECIAL[it.kind]) { tiles[it.kind] = { thumb, name: null, btn: b }; }
         else for (const src of [it.heads, it.tails]) { const im = new Image(); im.src = src; im.alt = ''; im.loading = 'lazy'; im.decoding = 'async'; thumb.append(im); }
         const nameEl = span('bg-name', it.label);
         b.append(thumb, nameEl);
-        if (it.kind === 'lunar') { lunarTile.name = nameEl; updateLunarTile(); }
-      }, { cz, key: (it) => (it.kind === 'img' ? 'coin:' + it.coin : it.kind === 'lunar' ? LUNAR_KEY : null) });   // image coins are for sale; the Lunar coin is earned
+        if (SPECIAL[it.kind]) { tiles[it.kind].name = nameEl; updateTile(it.kind); }
+      }, { cz, key: (it) => (it.kind === 'img' ? 'coin:' + it.coin : SPECIAL[it.kind] ? SPECIAL[it.kind].key : null) });   // image coins are for sale; the Lunar coin is earned
       faces.onPick(setFaces);
       holder.prepend(faces.el);
-      const lb = lunarTile.btn;                                                    // hover / focus shows the rule (or the hint while locked)
-      lb.addEventListener('mouseenter', () => showTip(true)); lb.addEventListener('focus', () => showTip(true));
-      lb.addEventListener('mouseleave', () => showTip(false)); lb.addEventListener('blur', () => showTip(false));
+      Object.keys(tiles).forEach((kind) => {                                        // hover / focus shows the rule (or the hint while locked)
+        const tb = tiles[kind].btn;
+        tb.addEventListener('mouseenter', () => showTip(kind)); tb.addEventListener('focus', () => showTip(kind));
+        tb.addEventListener('mouseleave', () => showTip(null)); tb.addEventListener('blur', () => showTip(null));
+      });
+      checkDiamond();
       setFaces(items[0], false);
       const it = items.find((x) => x.id === read(KEY.faces));                       // the saved coin, if it is unlocked
       if (it && it !== current && faces.unlocked(it)) setFaces(it, false);
-      cz.onDestroy(shop.onChange(() => { faces.refresh(); updateLunarTile(); showTip(false); if (!faces.unlocked(current)) setFaces(items[0], true); }));
+      cz.onDestroy(shop.onChange(() => { checkDiamond(); faces.refresh(); updateTiles(); showTip(null); if (!faces.unlocked(current)) setFaces(items[0], true); }));
     });
 
-    function equipLunar() {                                                         // used by the "you brought back a Lunar Coin" toast
-      const it = items.find((x) => x.kind === 'lunar');
-      if (!it || !shop.isUnlocked(LUNAR_KEY)) return false;
+    function equipSpecial(kind) {                                                    // used by the "you brought back / unlocked" banners
+      const it = items.find((x) => x.kind === kind);
+      if (!it || !shop.isUnlocked(SPECIAL[kind].key)) return false;
       setFaces(it, true); return true;
     }
 
@@ -525,8 +624,8 @@ Arcade.coins = (() => {
     cb.onchange = () => { trail = cb.checked; write(KEY.trail, trail ? '1' : '0'); };
     cz.add('Coin effects', sw);
 
-    return { get sparks() { return photo ? photo.sparks : curMat.sparks; }, get sizeScale() { return shape.size; }, get trail() { return trail; }, moon, equipLunar };
+    return { get sparks() { return photo ? photo.sparks : curMat.sparks; }, get sizeScale() { return shape.size; }, get trail() { return trail; }, moon, diamond, equipLunar: () => equipSpecial('lunar'), equipDiamond: () => equipSpecial('diamond') };
   }
 
-  return { attach, MOON, art: { moonFaceUrl, moonIconUrl, farSideUrl } };
+  return { attach, MOON, art: { moonFaceUrl, moonIconUrl, farSideUrl, gemFaceUrl, gemIconUrl } };
 })();

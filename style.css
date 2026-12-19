@@ -293,3 +293,19 @@ html.coin-tiny .hint,html.coin-tiny .tally{display:none}
 
 .moon-txt .short{display:none}
 @media (max-width:560px){.moon-txt .long{display:none}.moon-txt .short{display:inline}}
+
+/* Diamond coin: holographic foil sweeping across each face, twinkling glints, an icy glow. Only while .holo is on the coin. */
+.foil,.glint{display:none}
+.coin.holo .foil{display:block;position:absolute;inset:-60%;pointer-events:none;mix-blend-mode:screen;opacity:.9;
+  background:linear-gradient(115deg,transparent 33%,rgba(255,64,160,.55) 41%,rgba(255,228,64,.5) 46%,rgba(64,255,176,.5) 51%,rgba(64,170,255,.55) 56%,rgba(190,90,255,.5) 61%,transparent 69%);
+  animation:holo 3.6s linear infinite}
+@keyframes holo{from{transform:translateX(-45%)}to{transform:translateX(45%)}}
+.coin.holo .face::after{content:'';position:absolute;inset:0;pointer-events:none;mix-blend-mode:overlay;border-radius:50%;
+  background:conic-gradient(from 20deg,rgba(255,0,128,.16),rgba(255,230,0,.14),rgba(0,255,190,.16),rgba(0,140,255,.16),rgba(190,60,255,.16),rgba(255,0,128,.16))}
+.coin.holo .glint{display:block;position:absolute;width:15%;height:15%;pointer-events:none;opacity:0;
+  background:linear-gradient(#fff,#fff) center/100% 8% no-repeat,linear-gradient(#fff,#fff) center/8% 100% no-repeat;animation:glint 2.8s ease-in-out infinite}
+.glint.g1{top:20%;left:60%}.glint.g2{top:56%;left:20%;animation-delay:.9s}.glint.g3{top:30%;left:22%;animation-delay:1.7s}
+.glint.g4{top:62%;left:66%;animation-delay:.4s}.glint.g5{top:11%;left:40%;animation-delay:2.2s}
+@keyframes glint{0%,100%{opacity:0;transform:scale(.3) rotate(0)}40%{opacity:1;transform:scale(1) rotate(45deg)}58%{opacity:0;transform:scale(.5) rotate(90deg)}}
+.toast-x{position:absolute;top:.35rem;right:.5rem;background:none;border:0;color:var(--muted);font-size:1.3rem;line-height:1;cursor:pointer;padding:.1rem .35rem}
+.toast-x:hover{color:var(--text)}

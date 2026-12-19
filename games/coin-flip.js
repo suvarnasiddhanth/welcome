@@ -13,6 +13,7 @@ Arcade.register({
     let flight = null;                        // our own description of that flight (see stateAt)
     const wallet = Arcade.wallet, START_GOLD = wallet.START;   // the Gold balance lives in the wallet (shared with the shop)
     const ESCAPE_JACKPOT_MULT = 10, ESCAPE_JACKPOT_CAP = 100;   // reaching space with a bet: the stake comes back, plus 10x the stake (at most +100 Gold)
+    let tossStreak = null;                    // Diamond coin: the win streak this toss was thrown with (null if it isn't equipped)
     let tossMoon = null;                      // Lunar coin: the moon phase this toss was thrown under (null if it isn't equipped)
     let gold = START_GOLD, betSide = null, betAmt = 1, activeBet = null;   // activeBet: the stake locked in for the toss in the air
     let shakePending = false;                 // Shake is saved as on but waiting for a tap (iPhones need one to allow motion)
@@ -304,13 +305,17 @@ Arcade.register({
           if (tossMoon === look.moon.FULL) {                // Lunar coin, full moon: triple instead of double, the extra capped
             const extra = Math.min(activeBet.amt * (look.moon.MULT - 2), look.moon.BONUS_CAP);
             pay += extra; note = ` · Full moon +${fmt(extra)}`;
+          } else if (tossStreak !== null) {                 // Diamond coin: each win in a row raises the multiple
+            const mult = Math.min(2 + tossStreak, look.diamond.CAP);
+            pay = activeBet.amt * mult; if (mult > 2) { note = ` · Hot streak ×${mult}`; sparkle(0, Math.min(mult, 8)); }
           }
           setGold(gold + pay); flashGold('up'); msg += ` Won ${fmt(pay)} Gold${note}`;
         } else msg += ` Lost ${fmt(activeBet.amt)} Gold`;
+        if (tossStreak !== null) { (activeBet.side === 'h') === isHeads ? look.diamond.win() : look.diamond.lose(); }
         activeBet = null; betSide = null;
       }
       if (tossMoon !== null && look) look.moon.advance();   // every landed toss moves the moon on one phase
-      tossMoon = null;
+      tossMoon = null; tossStreak = null;
       out.textContent = msg; renderBet();
       $('#h').textContent = heads; $('#t').textContent = tails;
       renderHistory();
@@ -474,11 +479,16 @@ Arcade.register({
 
     // Past 10 km the coin is thousands of screens above the window, so there is nothing to animate:
     // hide it, let the meter run on its own, and offer a Reset.
-    // A small banner over the empty stage (the coin is gone), with an optional button
+    // A small banner over the stage, with an optional button. Banners queue up so none is missed.
     let toastEl = null, toastTimer = 0;
-    function hideToast() { clearTimeout(toastTimer); if (toastEl) { toastEl.remove(); toastEl = null; } }
+    const toastQueue = [];
+    function hideToast() {                                  // closes the current banner and shows the next one waiting
+      clearTimeout(toastTimer);
+      if (toastEl) { toastEl.remove(); toastEl = null; }
+      if (toastQueue.length) showToast(...toastQueue.shift());
+    }
     function showToast(title, detail, action) {
-      hideToast();
+      if (toastEl) { toastQueue.push([title, detail, action]); return; }
       toastEl = document.createElement('div'); toastEl.className = 'toast'; toastEl.setAttribute('role', 'status');
       const t = document.createElement('strong'); t.textContent = title; toastEl.append(t);
       if (detail) { const d = document.createElement('span'); d.textContent = detail; toastEl.append(d); }
@@ -488,6 +498,9 @@ Arcade.register({
         b.onclick = () => { action.run(); hideToast(); };
         toastEl.append(b);
       }
+      const x = document.createElement('button');
+      x.type = 'button'; x.className = 'toast-x'; x.setAttribute('aria-label', 'Dismiss'); x.textContent = '×'; x.onclick = hideToast;
+      toastEl.append(x);
       c.append(toastEl);
       toastTimer = setTimeout(hideToast, 12000);
     }
@@ -507,10 +520,12 @@ Arcade.register({
         hint.textContent = `Bet returned, plus a ${fmt(bonus)} Gold space bonus. Press Reset for a new coin.`;
         activeBet = null;
       }
-      tossMoon = null;                                      // the coin never landed, so the moon doesn't move
+      tossMoon = null; tossStreak = null;                   // the coin never landed, so the moon and the streak don't move
       betSide = null; renderBet();
-      if (Arcade.shop && Arcade.shop.award('coin:lunar')) {   // the first trip to 10,000 km brings something back
+      if (Arcade.shop && !Arcade.shop.isUnlocked('coin:lunar')) {   // the first trip to 10,000 km brings something back
+        // this banner goes first; if it completes the collection, the Diamond coin's banner queues up behind it
         showToast('You brought back a Lunar Coin', 'Find it in Customize, under Coin faces.', look && look.equipLunar ? { label: 'Equip now', run: () => look.equipLunar() } : null);
+        Arcade.shop.award('coin:lunar');
       }
       later(() => { btn.disabled = false; }, 1500);          // brief delay so a held key can't reset it instantly
       if (!altRaf) altRaf = requestAnimationFrame(trackHeight);
@@ -522,7 +537,7 @@ Arcade.register({
       alt.classList.remove('show'); altShown = false;
       toss.style.visibility = shadow.style.visibility = '';
       coin.style.transform = 'rotateX(0deg)';
-      hideToast(); tossMoon = null;
+      hideToast(); tossMoon = null; tossStreak = null;
       betSide = null; activeBet = null; out.textContent = 'Ready when you are.';
       setBusy(false);
       if (pendingFit) { pendingFit = false; fit(); }
@@ -536,6 +551,7 @@ Arcade.register({
       activeBet = betSide && gold >= 1 ? { side: betSide, amt: Math.min(betAmt, gold) } : null;
       if (activeBet) { setGold(gold - activeBet.amt); flashGold('down'); }
       tossMoon = look && look.moon.active ? look.moon.phase : null;
+      tossStreak = look && look.diamond.active && activeBet ? look.diamond.streak : null;     // free tosses don't count
       renderBet();
       out.textContent = '…';
       if (still) {                                          // reduced motion: skip the flight
@@ -658,12 +674,12 @@ Arcade.register({
       resetBtn = rb;
       cz.add('Gold', rb);
     }
-    if (cz && Arcade.coins) { look = Arcade.coins.attach(c, cz); fit(); }   // apply the saved size straight away
+    if (cz && Arcade.coins) { look = Arcade.coins.attach(c, cz, { notify: showToast }); fit(); }   // apply the saved size straight away
 
     return () => {
       document.removeEventListener('touchstart', onTouchStart); document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('touchend', onTouchEnd); document.removeEventListener('touchcancel', onTouchEnd);
-      removeEventListener('devicemotion', onMotion); disarm(); clearTimeout(goldTimer); offWallet(); hideToast();
+      removeEventListener('devicemotion', onMotion); disarm(); clearTimeout(goldTimer); offWallet(); toastQueue.length = 0; hideToast();
       if (window.visualViewport) visualViewport.removeEventListener('resize', onResize);
       root.classList.remove('coin-page', 'coin-lock', 'coin-compact', 'coin-tight', 'coin-tiny');
       if (cz) cz.destroy(); flightTimers.forEach(clearTimeout); removeEventListener('resize', onResize); ro.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(altRaf); cancelAnimationFrame(trailRaf); if (trailCv) trailCv.remove();
